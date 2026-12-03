@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import StoreSidebar from "../store-sidebar";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, ClipboardList, Store } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 
 type Onboarding = {
   name: string;
@@ -78,13 +79,7 @@ export default function OnboardingClient({ storeId, userName }: { storeId: strin
 
   const locked=data?.launch_status==="pending_review"||data?.launch_status==="auto_approved"||data?.launch_status==="approved";
   return <main className="dashboard-shell">
-    <aside className="dashboard-sidebar">
-      <Link className="brand" href="/dashboard"><span className="brand-mark"><Store size={18}/></span><span>MobiWave <strong>Commerce</strong></span></Link>
-      <div className="sidebar-label">STORE SETUP</div>
-      <Link className="sidebar-link" href="/dashboard"><ArrowLeft size={17}/> All stores</Link>
-      <div className="sidebar-link active"><ClipboardList size={17}/> Launch checklist</div>
-      <div className="sidebar-bottom"><div className="user-avatar">{userName.slice(0,1).toUpperCase()}</div><div className="user-details"><b>{userName}</b><small>Store owner</small></div></div>
-    </aside>
+    <StoreSidebar storeId={storeId} userName={userName} active="onboarding" />
     <section className="dashboard-main">
       <header className="dashboard-topbar"><div><span className="eyebrow">MERCHANT ONBOARDING</span><h1>Prepare your store</h1></div><span className="free-pill">{data?.launch_status?.replaceAll("_"," ").toUpperCase()||"SETUP"}</span></header>
       <div className="dashboard-content">
