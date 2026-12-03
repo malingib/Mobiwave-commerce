@@ -1,8 +1,9 @@
 "use client";
 
+import StoreSidebar from "../store-sidebar";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, CreditCard, Store, Wallet as WalletIcon, MessageSquare, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, CreditCard, Wallet as WalletIcon, MessageSquare, RefreshCw } from "lucide-react";
 
 type Billing = {
   id: string; name: string; slug: string; plan_code: string; subscription_status: string;
@@ -85,15 +86,7 @@ export default function BillingClient({ storeId, userName }: { storeId: string; 
     : new Intl.NumberFormat("en-KE", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(minor) / 100);
 
   return <main className="dashboard-shell">
-    <aside className="dashboard-sidebar">
-      <Link className="brand" href="/dashboard"><span className="brand-mark"><Store size={18}/></span><span>MobiWave <strong>Commerce</strong></span></Link>
-      <div className="sidebar-label">STORE MANAGEMENT</div>
-      <Link className="sidebar-link" href="/dashboard"><ArrowLeft size={17}/> All stores</Link>
-      <Link className="sidebar-link" href={`/dashboard/${storeId}/products`}>Products</Link>
-      <Link className="sidebar-link" href={`/dashboard/${storeId}/orders`}>Orders</Link>
-      <div className="sidebar-link active"><CreditCard size={17}/> Billing</div>
-      <div className="sidebar-bottom"><div className="user-avatar">{userName.slice(0, 1).toUpperCase()}</div><div className="user-details"><b>{userName}</b><small>Store owner</small></div></div>
-    </aside>
+    <StoreSidebar storeId={storeId} userName={userName} active="billing" />
     <section className="dashboard-main">
       <header className="dashboard-topbar"><div><span className="eyebrow">PLAN & BILLING</span><h1>{billing?.name || "Store billing"}</h1></div><span className="free-pill">{(billing?.plan_code || "free").toUpperCase()} PLAN</span></header>
       <div className="dashboard-content">
