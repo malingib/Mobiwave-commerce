@@ -1,7 +1,8 @@
-import PlatformSidebar from "../platform-sidebar";
 "use client";
 
-import { useEffect, useState, from, import, Globe } from "lucide-react";
+import PlatformSidebar from "../platform-sidebar";
+import { useEffect, useState } from "react";
+import { Globe } from "lucide-react";
 
 type DomainRow = {
   id: string;
