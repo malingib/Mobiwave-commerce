@@ -3,7 +3,7 @@
 import Link from "next/link";
 import StoreSidebar from "../store-sidebar";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Store } from "lucide-react";
 
 type Onboarding = {
   name: string;
