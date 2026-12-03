@@ -1,7 +1,8 @@
-import PlatformSidebar from "../platform-sidebar";
 "use client";
 
-import { useEffect, useState, from, import, CheckCircle2, CreditCard, Wallet } from "lucide-react";
+import PlatformSidebar from "../platform-sidebar";
+import { useEffect, useState } from "react";
+import { CheckCircle2, CreditCard, Store, Wallet } from "lucide-react";
 
 type Attempt = {
   id: string; store_id: string; amount_minor: string | number; currency: string; status: string;
