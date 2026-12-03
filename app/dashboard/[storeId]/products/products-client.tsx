@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { ArrowLeft, MessageCircle, Package, Plus, Store } from "lucide-react";
 
 type Product = { id: string; name: string; slug: string; description: string; sku: string | null; price_minor: number; currency: string; stock_quantity: number | null; status: string };
@@ -18,20 +18,6 @@ export default function ProductsClient({ storeId, userName }: { storeId: string;
   const [stock, setStock] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const [productResponse, storeResponse] = await Promise.all([
-        fetch(`/api/stores/${storeId}/products`, { cache: "no-store" }),
-        fetch("/api/stores", { cache: "no-store" }),
-      ]);
-      const productData = await productResponse.json();
-      const storeData = await storeResponse.json();
-      if (!productResponse.ok) throw new Error(productData.error || "Could not load products.");
-      setProducts(productData.products || []);
-      setStore((storeData.stores || []).find((item: {id:string})=>item.id===storeId) || null);
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not load this store."); }
-    finally { setLoading(false); }
-  }, [storeId]);
   useEffect(() => {
     let active = true;
     Promise.all([
