@@ -1,8 +1,7 @@
+import StoreSidebar from "../store-sidebar";
 "use client";
 
-import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Globe, Store } from "lucide-react";
+import { FormEvent, useCallback, useEffect, useState, from, ArrowLeft, Globe } from "lucide-react";
 
 type DomainRow = {
   id: string;
@@ -91,13 +90,7 @@ export default function DomainsClient({ storeId, userName }: { storeId: string; 
   }
 
   return <main className="dashboard-shell">
-    <aside className="dashboard-sidebar">
-      <Link className="brand" href="/dashboard"><span className="brand-mark"><Store size={18}/></span><span>MobiWave <strong>Commerce</strong></span></Link>
-      <div className="sidebar-label">STORE MANAGEMENT</div>
-      <Link className="sidebar-link" href="/dashboard"><ArrowLeft size={17}/> All stores</Link>
-      <div className="sidebar-link active"><Globe size={17}/> Custom domains</div>
-      <div className="sidebar-bottom"><div className="user-avatar">{userName.slice(0,1).toUpperCase()}</div><div className="user-details"><b>{userName}</b><small>Store owner</small></div></div>
-    </aside>
+    <StoreSidebar storeId={storeId} userName={userName} active="domains" />
     <section className="dashboard-main">
       <header className="dashboard-topbar"><div><span className="eyebrow">STOREFRONT SETTINGS</span><h1>Custom domains</h1></div><span className="free-pill">{domains.length} DOMAINS</span></header>
       <div className="dashboard-content">
