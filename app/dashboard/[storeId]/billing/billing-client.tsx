@@ -1,8 +1,9 @@
-import StoreSidebar from "../store-sidebar";
-import Link from "next/link";
 "use client";
 
-import { useCallback, useEffect, useState, ArrowLeft, Check, CreditCard, Store, Wallet, WalletIcon, MessageSquare, RefreshCw } from "lucide-react";
+import StoreSidebar from "../store-sidebar";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, Check, CreditCard, Wallet as WalletIcon, MessageSquare, RefreshCw } from "lucide-react";
 
 type Billing = {
   id: string; name: string; slug: string; plan_code: string; subscription_status: string;
