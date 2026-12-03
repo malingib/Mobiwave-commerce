@@ -1,6 +1,7 @@
 "use client";
 
 import PlatformSidebar from "./platform-sidebar";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ShieldCheck, Store } from "lucide-react";
 
