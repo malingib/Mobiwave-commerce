@@ -1,8 +1,9 @@
-import StoreSidebar from "../store-sidebar";
-import Link from "next/link";
 "use client";
 
-import { FormEvent, useEffect, useState, from, ArrowLeft, Package, Plus } from "lucide-react";
+import StoreSidebar from "../store-sidebar";
+import Link from "next/link";
+import { FormEvent, useEffect, useState } from "react";
+import { ArrowLeft, Package, Plus } from "lucide-react";
 
 type Product = { id: string; name: string; slug: string; description: string; sku: string | null; price_minor: number; currency: string; stock_quantity: number | null; status: string };
 export default function ProductsClient({ storeId, userName }: { storeId: string; userName: string }) {
