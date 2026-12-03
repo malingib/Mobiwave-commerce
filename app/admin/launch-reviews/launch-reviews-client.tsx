@@ -1,7 +1,8 @@
-import PlatformSidebar from "../platform-sidebar";
 "use client";
 
-import { useCallback, useEffect, useState, from, import, CheckCircle2, Store } from "lucide-react";
+import PlatformSidebar from "../platform-sidebar";
+import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2 } from "lucide-react";
 
 type Review={store_id:string;name:string;slug:string;contact_email:string|null;contact_phone:string|null;business_category:string;business_description:string;website_url:string|null;risk_flags:string[];submitted_at:string;active_product_count:number};
 export default function LaunchReviewsClient({email}:{email:string}) {
