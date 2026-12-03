@@ -11,7 +11,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ store
   let body: { status?: unknown; planCode?: unknown };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body" }, { status: 400 }); }
   const validStatuses = ["draft", "active", "suspended"];
-  const validPlans = ["free", "growth", "pro", "business"];
+  const validPlans = ["free", "starter", "growth", "professional", "business", "enterprise"];
   if ((body.status !== undefined && (typeof body.status !== "string" || !validStatuses.includes(body.status))) ||
       (body.planCode !== undefined && (typeof body.planCode !== "string" || !validPlans.includes(body.planCode))) ||
       (body.status === undefined && body.planCode === undefined)) {
