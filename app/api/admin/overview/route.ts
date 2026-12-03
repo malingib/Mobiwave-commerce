@@ -21,12 +21,14 @@ export async function GET() {
         FROM store_memberships GROUP BY store_id
       )
       SELECT s.id, s.name, s.slug, s.status, s.currency, s.created_at,
+        COALESCE(o.launch_status,'incomplete') AS launch_status,
         COALESCE(sub.plan_code,'free') AS plan_code,
         COALESCE(sub.status,'active') AS subscription_status,
         COALESCE(os.order_count,0)::int AS order_count,
         COALESCE(os.paid_volume_minor,0)::bigint AS paid_volume_minor,
         COALESCE(ms.member_count,0)::int AS member_count
       FROM stores s
+      LEFT JOIN store_onboarding o ON o.store_id=s.id
       LEFT JOIN subscriptions sub ON sub.store_id=s.id
       LEFT JOIN order_stats os ON os.store_id=s.id
       LEFT JOIN member_stats ms ON ms.store_id=s.id
