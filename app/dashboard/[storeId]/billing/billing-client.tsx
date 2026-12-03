@@ -1,4 +1,5 @@
 import StoreSidebar from "../store-sidebar";
+import Link from "next/link";
 "use client";
 
 import { useCallback, useEffect, useState, ArrowLeft, Check, CreditCard, Store, Wallet, WalletIcon, MessageSquare, RefreshCw } from "lucide-react";
