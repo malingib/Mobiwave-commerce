@@ -1,8 +1,9 @@
 "use client";
 
 import PlatformSidebar from "../platform-sidebar";
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { MessageSquare, Save, Store, Wallet } from "lucide-react";
+import { ArrowLeft, MessageSquare, Save, Store, Wallet } from "lucide-react";
 
 type StoreBilling = {
   store_id:string; name:string; slug:string;
