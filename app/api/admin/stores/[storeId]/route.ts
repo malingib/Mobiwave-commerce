@@ -35,8 +35,11 @@ export async function PATCH(request: Request, context: { params: Promise<{ store
     }
     if (body.planCode !== undefined) {
       await client.query(
-        `INSERT INTO subscriptions (store_id, plan_code, status) VALUES ($1,$2,'active')
-         ON CONFLICT (store_id) DO UPDATE SET plan_code=EXCLUDED.plan_code, status='active', updated_at=now()`,
+        `INSERT INTO subscriptions (store_id, plan_code, status) VALUES ($1,$2,CASE WHEN $2='free' THEN 'active' ELSE 'past_due' END)
+         ON CONFLICT (store_id) DO UPDATE SET
+           plan_code=EXCLUDED.plan_code,
+           status=CASE WHEN EXCLUDED.plan_code='free' THEN 'active' ELSE subscriptions.status END,
+           updated_at=now()`,
         [storeId, body.planCode]
       );
     }
