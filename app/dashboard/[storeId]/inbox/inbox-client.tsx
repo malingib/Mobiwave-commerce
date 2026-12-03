@@ -1,8 +1,8 @@
-import StoreSidebar from "../store-sidebar";
-import Link from "next/link";
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState, from, Check, CheckCheck, Clock3, Instagram, MessageCircle, RefreshCw, Search, Send, UserRound, AlertCircle } from "lucide-react";
+import StoreSidebar from "../store-sidebar";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Check, CheckCheck, Clock3, Instagram, MessageCircle, RefreshCw, Search, Send, UserRound, AlertCircle } from "lucide-react";
 
 type Conversation = {
   id: string; channel: "whatsapp" | "instagram" | "website" | "email" | "sms";
