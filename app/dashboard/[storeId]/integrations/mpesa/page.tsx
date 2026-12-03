@@ -1,4 +1,4 @@
-import StoreSidebar from "../store-sidebar";
+import StoreSidebar from "../../store-sidebar";
 import { redirect } from "next/navigation";
 import { getRequestUser } from "@/lib/request-user";
 import { db } from "@/lib/db";
