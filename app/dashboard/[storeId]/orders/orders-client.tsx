@@ -1,4 +1,5 @@
 import StoreSidebar from "../store-sidebar";
+import Link from "next/link";
 "use client";
 
 import { useCallback, useEffect, useState, ArrowLeft, ClipboardList } from "lucide-react";
