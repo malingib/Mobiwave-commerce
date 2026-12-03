@@ -1,4 +1,5 @@
 import StoreSidebar from "../store-sidebar";
+import Link from "next/link";
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState, from, ArrowLeft, Globe } from "lucide-react";
