@@ -169,6 +169,19 @@ try {
     [storeA, storeB],
   );
   await owner.query(
+    `UPDATE store_onboarding SET launch_status='auto_approved',
+       fulfillment_mode='both',
+       delivery_instructions='Delivery across Kilifi and Mombasa within two working days.',
+       pickup_instructions='Collect from the Kilifi Town shop during normal business hours.',
+       payment_methods=ARRAY['cash_on_delivery','manual']::text[],
+       payment_instructions='Pay to the store Till 123456 and share the confirmation.',
+       terms_policy='Orders are confirmed by the store before fulfilment and prices are in KES.',
+       privacy_policy='Customer contact and order details are used only to process and support purchases.',
+       returns_policy='Contact the store within seven days for eligible returns and refunds.'
+     WHERE store_id=$1`,
+    [storeA],
+  );
+  await owner.query(
     "INSERT INTO products (id,store_id,name,slug,price_minor,status) VALUES ($1,$2,'Product A','product-a',100,'active'),($3,$4,'Product B','product-b',200,'active')",
     [productA, storeA, productB, storeB],
   );
@@ -346,6 +359,15 @@ try {
       "SELECT current_user AS role, (SELECT rolbypassrls FROM pg_roles WHERE rolname=current_user) AS bypassrls",
     );
     assert.deepEqual(identity.rows[0], { role: "commerce_runtime_app", bypassrls: false });
+    await runtime.query("SELECT set_config('app.user_id',$1,true)", [userA]);
+
+    // The public storefront role can read only the active, launch-approved
+    // customer-facing onboarding profile, never draft or pending-review data.
+    await runtime.query("SELECT set_config('app.user_id','',true)");
+    await runtime.query("SELECT set_config('app.checkout','true',true)");
+    const publicOnboarding = await runtime.query("SELECT store_id FROM store_onboarding ORDER BY store_id");
+    assert.deepEqual(publicOnboarding.rows.map(row => row.store_id), [storeA],
+      "public checkout must see only active launch-approved store policies");
     await runtime.query("SELECT set_config('app.user_id',$1,true)", [userA]);
 
     const tenantTables = [
@@ -533,6 +555,27 @@ try {
       [storeB],
     );
     assert.equal(crossTenantUpdate.rowCount, 0, "user A must not update tenant B orders");
+
+    await runtime.query("SELECT set_config('app.user_id','',true)");
+    await runtime.query("SELECT set_config('app.checkout','true',true)");
+    await runtime.query("SAVEPOINT before_checkout_without_policy_acceptance");
+    await assert.rejects(
+      runtime.query(
+        "INSERT INTO orders (store_id,customer_name,customer_phone,subtotal_minor,total_minor,payment_method) VALUES ($1,'Customer','254700000003',100,100,'cash_on_delivery')",
+        [storeA],
+      ),
+      /row-level security/i,
+      "public checkout must not insert an order without policy acceptance",
+    );
+    await runtime.query("ROLLBACK TO SAVEPOINT before_checkout_without_policy_acceptance");
+    await runtime.query("RELEASE SAVEPOINT before_checkout_without_policy_acceptance");
+    const acceptedCheckout = await runtime.query(
+      "INSERT INTO orders (store_id,customer_name,customer_phone,subtotal_minor,total_minor,payment_method,fulfillment_method,policy_accepted_at,policy_version_hash) VALUES ($1,'Customer','254700000003',100,100,'cash_on_delivery','pickup',now(),repeat('a',64)) RETURNING id",
+      [storeA],
+    );
+    assert.equal(acceptedCheckout.rowCount, 1, "public checkout may insert an order with policy acceptance and a valid policy hash");
+    await runtime.query("DELETE FROM orders WHERE id=$1", [acceptedCheckout.rows[0].id]);
+    await runtime.query("SELECT set_config('app.user_id',$1,true)", [userA]);
     const ownOnboardingUpdate = await runtime.query(
       "UPDATE store_onboarding SET business_description='Tenant A verified update', terms_policy='Tenant A terms policy update for RLS test.' WHERE store_id=$1",
       [storeA],
