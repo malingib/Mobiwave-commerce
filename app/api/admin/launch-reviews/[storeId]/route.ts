@@ -22,7 +22,7 @@ export async function POST(request: Request, context: Context) {
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.admin', 'true', true)");
     const current = await client.query(
-      `SELECT s.id, s.status, s.contact_phone, o.launch_status, o.business_category, o.business_description,
+      `SELECT s.id, s.status, s.contact_phone, o.launch_status, o.business_category, o.business_description, o.fulfillment_mode, o.delivery_instructions, o.pickup_instructions, o.payment_methods, o.payment_instructions, o.terms_policy, o.privacy_policy, o.returns_policy,
               (SELECT count(*)::int FROM products p WHERE p.store_id=s.id AND p.status='active') AS active_product_count,
               (SELECT u."emailVerified"
                  FROM store_memberships m
@@ -50,6 +50,14 @@ export async function POST(request: Request, context: Context) {
         businessCategory: store.business_category,
         businessDescription: store.business_description,
         activeProductCount: Number(store.active_product_count),
+        fulfillmentMode: store.fulfillment_mode,
+        deliveryInstructions: store.delivery_instructions,
+        pickupInstructions: store.pickup_instructions,
+        paymentMethods: store.payment_methods,
+        paymentInstructions: store.payment_instructions,
+        termsPolicy: store.terms_policy,
+        privacyPolicy: store.privacy_policy,
+        returnsPolicy: store.returns_policy,
       });
       if (validation.decision === "incomplete") {
         await client.query(
