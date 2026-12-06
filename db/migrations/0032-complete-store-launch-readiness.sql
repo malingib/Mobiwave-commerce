@@ -30,3 +30,11 @@ ALTER TABLE store_onboarding
 
 CREATE INDEX store_onboarding_fulfilment_idx
   ON store_onboarding(fulfillment_mode);
+
+-- Persist the exact customer fulfilment choice and policy acceptance on each order.
+ALTER TABLE orders
+  ADD COLUMN fulfillment_method text NOT NULL DEFAULT 'delivery'
+    CHECK (fulfillment_method IN ('delivery','pickup')),
+  ADD COLUMN policy_accepted_at timestamptz,
+  ADD COLUMN policy_version_hash text
+    CHECK (policy_version_hash IS NULL OR policy_version_hash ~ '^[a-f0-9]{64}$');
