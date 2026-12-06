@@ -569,12 +569,14 @@ try {
     );
     await runtime.query("ROLLBACK TO SAVEPOINT before_checkout_without_policy_acceptance");
     await runtime.query("RELEASE SAVEPOINT before_checkout_without_policy_acceptance");
+    await runtime.query("SAVEPOINT before_accepted_checkout");
     const acceptedCheckout = await runtime.query(
       "INSERT INTO orders (store_id,customer_name,customer_phone,subtotal_minor,total_minor,payment_method,fulfillment_method,policy_accepted_at,policy_version_hash) VALUES ($1,'Customer','254700000003',100,100,'cash_on_delivery','pickup',now(),repeat('a',64)) RETURNING id",
       [storeA],
     );
     assert.equal(acceptedCheckout.rowCount, 1, "public checkout may insert an order with policy acceptance and a valid policy hash");
-    await runtime.query("DELETE FROM orders WHERE id=$1", [acceptedCheckout.rows[0].id]);
+    await runtime.query("ROLLBACK TO SAVEPOINT before_accepted_checkout");
+    await runtime.query("RELEASE SAVEPOINT before_accepted_checkout");
     await runtime.query("SELECT set_config('app.user_id',$1,true)", [userA]);
     const ownOnboardingUpdate = await runtime.query(
       "UPDATE store_onboarding SET business_description='Tenant A verified update', terms_policy='Tenant A terms policy update for RLS test.' WHERE store_id=$1",
