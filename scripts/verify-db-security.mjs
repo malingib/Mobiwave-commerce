@@ -569,9 +569,20 @@ try {
     );
     await runtime.query("ROLLBACK TO SAVEPOINT before_checkout_without_policy_acceptance");
     await runtime.query("RELEASE SAVEPOINT before_checkout_without_policy_acceptance");
+    const checkoutEligibility = await runtime.query(
+      `SELECT
+         (SELECT status FROM stores WHERE id=$1) AS store_status,
+         (SELECT launch_status FROM store_onboarding WHERE store_id=$1) AS launch_status,
+         current_setting('app.user_id',true) AS user_id,
+         current_setting('app.checkout',true) AS checkout_context`,
+      [storeA],
+    );
+    assert.deepEqual(checkoutEligibility.rows[0], {
+      store_status: "active", launch_status: "auto_approved", user_id: "", checkout_context: "true",
+    }, "public checkout context must see an active approved store");
     await runtime.query("SAVEPOINT before_accepted_checkout");
     const acceptedCheckout = await runtime.query(
-      "INSERT INTO orders (store_id,customer_name,customer_phone,subtotal_minor,total_minor,payment_method,fulfillment_method,policy_accepted_at,policy_version_hash) VALUES ($1,'Customer','254700000003',100,100,'cash_on_delivery','pickup',now(),repeat('a',64)) RETURNING id",
+      "INSERT INTO orders (store_id,customer_name,customer_phone,status,payment_status,subtotal_minor,total_minor,payment_method,fulfillment_method,policy_accepted_at,policy_version_hash) VALUES ($1,'Customer','254700000003','pending','unpaid',100,100,'cash_on_delivery','pickup',now(),repeat('a',64)) RETURNING id",
       [storeA],
     );
     assert.equal(acceptedCheckout.rowCount, 1, "public checkout may insert an order with policy acceptance and a valid policy hash");
