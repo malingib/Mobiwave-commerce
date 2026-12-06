@@ -23,12 +23,12 @@ export function isPublicAddress(address: string) {
   if (version === 6) {
     const value = address.toLowerCase();
     if (value.startsWith("::ffff:")) return false;
-    const firstHextet = Number.parseInt(value.split(":")[0] || "0", 16);
-    if (!Number.isInteger(firstHextet) || firstHextet < 0x2000 || firstHextet > 0x3fff) return false;
     const segments = value.split(":");
+    const firstHextet = Number.parseInt(segments[0] || "0", 16);
+    if (!Number.isInteger(firstHextet) || firstHextet < 0x2000 || firstHextet > 0x3fff) return false;
     const secondHextet = Number.parseInt(segments[1] || "0", 16);
-    // Reject IETF special-purpose 2001::/23, documentation, Teredo and 6to4.
-    if (firstHextet === 0x2001 && secondHextet <= 0x01ff) return false;
+    // Reject IETF special-purpose 2001::/23, the documentation prefix, and 6to4.
+    if (firstHextet === 0x2001 && (secondHextet <= 0x01ff || secondHextet === 0x0db8)) return false;
     if (firstHextet === 0x2002) return false;
     return true;
   }
@@ -37,7 +37,7 @@ export function isPublicAddress(address: string) {
 
 export function isVercelDnsTarget(targets: string[], ipv4: string[]) {
   const cnameReady = targets.some(target =>
-    target.toLowerCase().replace(/\\.$/, "") === "cname.vercel-dns.com"
+    target.toLowerCase().replace(/\.$/, "") === "cname.vercel-dns.com"
   );
   return cnameReady || ipv4.includes("76.76.21.21");
 }
