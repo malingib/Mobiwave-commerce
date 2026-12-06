@@ -16,7 +16,7 @@ export async function POST(_request: Request, context: Context) {
     await client.query("SELECT set_config('app.user_id', $1, true)", [user.id]);
     const owner = await client.query("SELECT 1 FROM store_memberships WHERE store_id=$1 AND user_id=$2 AND role='owner'", [storeId, user.id]);
     if (!owner.rowCount) { await client.query("ROLLBACK"); return NextResponse.json({ error: "Store owner access required" }, { status: 403 }); }
-    const result = await client.query(`SELECT s.status, s.contact_phone, o.business_category, o.business_description,
+    const result = await client.query(`SELECT s.status, s.contact_phone, o.business_category, o.business_description, o.fulfillment_mode, o.delivery_instructions, o.pickup_instructions, o.payment_methods, o.payment_instructions, o.terms_policy, o.privacy_policy, o.returns_policy,
       (SELECT count(*)::int FROM products p WHERE p.store_id=s.id AND p.status='active') AS active_product_count
       FROM stores s JOIN store_onboarding o ON o.store_id=s.id WHERE s.id=$1 FOR UPDATE OF s, o`, [storeId]);
     if (!result.rowCount) { await client.query("ROLLBACK"); return NextResponse.json({ error: "Store not found" }, { status: 404 }); }
@@ -29,6 +29,14 @@ export async function POST(_request: Request, context: Context) {
       businessCategory: store.business_category,
       businessDescription: store.business_description,
       activeProductCount: Number(store.active_product_count),
+      fulfillmentMode: store.fulfillment_mode,
+      deliveryInstructions: store.delivery_instructions,
+      pickupInstructions: store.pickup_instructions,
+      paymentMethods: store.payment_methods,
+      paymentInstructions: store.payment_instructions,
+      termsPolicy: store.terms_policy,
+      privacyPolicy: store.privacy_policy,
+      returnsPolicy: store.returns_policy,
     });
     if (decision.decision === "incomplete") {
       await client.query("UPDATE store_onboarding SET launch_status='incomplete', risk_flags=$1, updated_at=now() WHERE store_id=$2", [decision.riskFlags, storeId]);
