@@ -675,3 +675,16 @@ h1,h2,h3,h4,h5,h6{font-family:"Outfit",sans-serif;letter-spacing:-.025em}
   .launch-review-row .form-actions{width:100%}
   .domain-provider-attach{width:100%}
 }
+
+
+/* Store launch policy and checkout consent */
+.shop-policy-panel{max-width:1190px;margin:0 auto;padding:18px 24px 0;color:#303a34}
+.shop-policy-panel h2{font-size:15px;margin:0 0 10px;letter-spacing:-.2px}
+.shop-policy-panel>p{font-size:12px;line-height:1.65;color:#68756b;margin:8px 0}
+.shop-policy-panel details{border-top:1px solid #e7ece5;padding:10px 0}
+.shop-policy-panel summary{font-size:12px;font-weight:650;cursor:pointer}
+.shop-policy-panel details p{font-size:12px;line-height:1.7;color:#68756b;white-space:pre-wrap;margin:9px 0 2px}
+.checkbox-row{display:flex;align-items:flex-start;gap:9px;font-size:11px;line-height:1.55;color:#3d4940}
+.checkbox-row input{width:15px;height:15px;flex:0 0 15px;margin:1px 0 0;accent-color:#263c2e}
+.checkout-note{display:block;font-size:10px;line-height:1.6;color:#778178}
+@media(max-width:760px){.shop-policy-panel{padding:16px 18px 0}}
