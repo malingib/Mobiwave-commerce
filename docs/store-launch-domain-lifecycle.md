@@ -1,7 +1,7 @@
 # Store onboarding and custom-domain lifecycle
 
 Status: implementation branch `feat/store-launch-domain-lifecycle`
-Database migration: `0031-store-launch-domain-lifecycle.sql`
+Database migrations: `0031-store-launch-domain-lifecycle.sql` and `0032-complete-store-launch-readiness.sql`
 Production activation: **not yet approved or deployed**
 
 ## Draft-first merchant onboarding
@@ -15,8 +15,11 @@ The merchant completes the onboarding checklist at `/dashboard/{storeId}/onboard
 - Select a business category.
 - Provide a meaningful business description (at least 30 characters).
 - Publish at least one product.
+- Choose delivery, pickup or both and provide the relevant coverage, timing, fee or collection instructions.
+- Select at least one supported payment method: cash on delivery or direct payment to the store. Direct payment requires clear customer instructions.
+- Publish terms of sale, a customer privacy notice and a returns/refunds/cancellation policy.
 
-The server-side validator is the authority; browser state is not trusted.
+The server-side validator is the authority; browser state is not trusted. Migration 0032 persists fulfilment settings, accepted payment methods and customer-facing policy text. The launch validator enforces the full checklist at submission and again during manual approval.
 
 ### Launch outcomes
 
@@ -91,3 +94,16 @@ Do not copy production database credentials into Preview. Do not apply migration
 - Confirm activation is blocked until provider, DNS and TLS states are ready.
 - Confirm apex cannot activate until its www pair is ready and apex requests redirect to www.
 - Run cross-tenant RLS tests for onboarding and domain metadata.
+
+
+## Full launch readiness and checkout acceptance (migration 0032)
+
+- The merchant selects delivery, pickup or both. Delivery requires service coverage, expected timing and fee information; pickup requires the collection location and instructions.
+- The merchant selects cash on delivery and/or direct payment. Direct payment requires instructions (for example, the M-Pesa Till/Paybill reference). The public checkout does not claim to collect online payments or initiate STK Push.
+- Terms of sale, privacy notice and returns/refunds/cancellation policy are mandatory customer-facing text, rendered on the public storefront.
+- Checkout offers only the fulfilment and payment methods selected by the merchant. Delivery requires an address; pickup stores the collection instructions with the order.
+- Checkout requires explicit policy acceptance. Each order stores the acceptance timestamp and SHA-256 hash of the exact policy set accepted.
+- Public RLS permits reading only the customer-facing profile of active, launch-approved stores. Public order insertion additionally requires a policy acceptance timestamp and valid policy hash.
+- Merchant order management displays the selected delivery or pickup method and the relevant fulfilment details.
+
+Migration 0032 is part of the PR and isolated-preview validation. It has not been applied to production. Existing stores are backfilled with conservative defaults (delivery and cash on delivery) but remain incomplete until they provide all mandatory details.
