@@ -23,20 +23,17 @@ describe("store launch readiness", () => {
   });
 
   it("keeps incomplete stores in draft and returns actionable checklist items", () => {
-    expect(evaluateStoreLaunch({
+    const result = evaluateStoreLaunch({
       ...ready, emailVerified: false, contactPhone: null, activeProductCount: 0,
       fulfillmentMode: "delivery", deliveryInstructions: "", paymentMethods: [], termsPolicy: "",
-    })).toMatchObject({
-      decision: "incomplete",
-      missing: expect.arrayContaining([
-        "Verify the account email address",
-        "Add a valid Kenyan business phone number",
-        "Publish at least one product",
-        "Add delivery coverage, timing and fee information (at least 20 characters)",
-        "Choose at least one supported payment method",
-        "Publish terms of sale (at least 30 characters)",
-      ]),
     });
+    expect(result.decision).toBe("incomplete");
+    expect(result.missing).toContain("Verify the account email address");
+    expect(result.missing).toContain("Add a valid Kenyan business phone number");
+    expect(result.missing).toContain("Publish at least one product");
+    expect(result.missing).toContain("Add delivery coverage, timing and fee information (at least 20 characters)");
+    expect(result.missing).toContain("Choose at least one supported payment method");
+    expect(result.missing).toContain("Publish terms of sale (at least 30 characters)");
   });
 
   it("routes regulated and uncategorized businesses to manual review", () => {
