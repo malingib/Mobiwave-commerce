@@ -1,8 +1,8 @@
 # MobiWave Commerce private media storage
 
-**Implementation status:** The application contains the private R2 upload reservation, presigned transfer, signature/size verification, quarantine, promotion and signed-download pipeline. Production Vercel environment entries exist for the R2 account, bucket and S3 endpoint, plus sensitive credential entries; the secret values are not exposed by the configuration listing. A live authenticated R2 write/read/delete and malware-scanner health check has not yet been recorded. Keep merchant media upload/download and Meta media delivery gated until that health check and end-to-end acceptance pass.
+**Implementation status:** The application contains the private R2 upload reservation, presigned transfer, signature/size verification, quarantine, promotion and signed-download pipeline. Production Vercel environment-variable entries exist for the R2 account, bucket and S3 endpoint, plus sensitive credential entries; secret values are not exposed in this audit. A live authenticated R2 write/read/delete and malware-scanner health check has not yet been recorded. Keep merchant uploads/downloads and Meta media delivery gated until that health check and end-to-end acceptance pass.
 
-The current implementation supports merchant-uploaded conversation attachments. It does not yet retrieve inbound WhatsApp/Instagram media by Meta provider media ID or send attachments through Meta media APIs. Do not describe those Meta media flows as implemented.
+Official Meta inbound media retrieval is implemented for WhatsApp (Graph API media IDs) and Instagram (approved Instagram CDN URLs). The webhook worker downloads, validates, stores privately and scans inbound media before marking it available. Outbound media is implemented for WhatsApp using the official media upload and message APIs. Instagram outbound media remains unsupported; do not advertise it as available.
 
 ## Storage model
 
