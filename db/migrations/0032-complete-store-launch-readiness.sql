@@ -38,3 +38,15 @@ ALTER TABLE orders
   ADD COLUMN policy_accepted_at timestamptz,
   ADD COLUMN policy_version_hash text
     CHECK (policy_version_hash IS NULL OR policy_version_hash ~ '^[a-f0-9]{64}$');
+
+-- The public storefront may read only the launch-approved customer-facing profile
+-- of an active store. Draft and pending-review records remain private.
+CREATE POLICY store_onboarding_public_active_read ON store_onboarding
+  FOR SELECT USING (
+    launch_status IN ('auto_approved','approved')
+    AND EXISTS (
+      SELECT 1 FROM stores s
+      WHERE s.id = store_onboarding.store_id
+        AND s.status = 'active'
+    )
+  );
