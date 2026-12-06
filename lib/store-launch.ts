@@ -38,8 +38,8 @@ export type StoreLaunchDecision =
 
 export function isValidKenyanBusinessPhone(value: string | null) {
   if (!value) return false;
-  const normalized = value.replace(/[\\s()-]/g, "");
-  return /^(?:\\+254|254|0)?[17]\\d{8}$/.test(normalized);
+  const normalized = value.replace(/[\s()-]/g, "");
+  return /^(?:\+254|254|0)?[17]\d{8}$/.test(normalized);
 }
 
 export function evaluateStoreLaunch(input: StoreLaunchInput): StoreLaunchDecision {
