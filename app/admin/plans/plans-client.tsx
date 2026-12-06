@@ -1,9 +1,9 @@
 "use client";
 
+import PlatformSidebar from "../platform-sidebar";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, CreditCard, Globe, Save, ShieldCheck, Store } from "lucide-react";
-
+import { ArrowLeft, CreditCard, Save } from "lucide-react";
 type Plan = {
   code: string;
   name: string;
@@ -75,15 +75,7 @@ export default function PlansClient({ email }: { email: string }) {
   }
 
   return <main className="dashboard-shell">
-    <aside className="dashboard-sidebar">
-      <Link className="brand" href="/"><span className="brand-mark"><Store size={18}/></span><span>MobiWave <strong>Commerce</strong></span></Link>
-      <div className="sidebar-label">PLATFORM</div>
-      <Link className="sidebar-link" href="/admin"><ShieldCheck size={17}/> Superadmin</Link>
-      <div className="sidebar-link active"><CreditCard size={17}/> Subscription plans</div>
-      <Link className="sidebar-link" href="/admin/domains"><Globe size={17}/> Custom domains</Link><Link className="sidebar-link" href="/admin/reconciliation"><CheckCircle2 size={17}/> Payment reconciliation</Link><Link className="sidebar-link" href="/admin/integrations/mpesa">M-Pesa integration</Link>
-      <Link className="sidebar-link" href="/dashboard"><ArrowLeft size={17}/> Merchant dashboard</Link>
-      <div className="sidebar-bottom"><div className="user-avatar">A</div><div className="user-details"><b>Platform admin</b><small>{email}</small></div></div>
-    </aside>
+    <PlatformSidebar email={email} active="plans" />
     <section className="dashboard-main">
       <header className="dashboard-topbar"><div><span className="eyebrow">PLATFORM CONTROL</span><h1>Subscription plans</h1></div><span className="free-pill">{plans.length} PLANS</span></header>
       <div className="dashboard-content">
