@@ -26,7 +26,7 @@ export async function POST(request: Request, context: Context) {
               (SELECT count(*)::int FROM products p WHERE p.store_id=s.id AND p.status='active') AS active_product_count,
               (SELECT u."emailVerified"
                  FROM store_memberships m
-                 JOIN "user" u ON u.id=m.user_id
+                 JOIN "user" u ON u.id::uuid=m.user_id
                 WHERE m.store_id=s.id AND m.role='owner'
                 ORDER BY m.created_at ASC
                 LIMIT 1) AS owner_email_verified
