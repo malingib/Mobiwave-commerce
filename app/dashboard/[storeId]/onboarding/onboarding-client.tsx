@@ -144,11 +144,11 @@ export default function OnboardingClient({ storeId, userName }: { storeId: strin
               </select>
               {(fulfillmentMode==="delivery"||fulfillmentMode==="both")&&<>
                 <label htmlFor="delivery-instructions">Delivery coverage, timing and fees</label>
-                <textarea id="delivery-instructions" rows={3} maxLength={1000} minLength={20} value={deliveryInstructions} onChange={e=>setDeliveryInstructions(e.target.value)} placeholder="Areas served, expected delivery times and how delivery fees are calculated." disabled={!editable} required/>
+                <textarea id="delivery-instructions" rows={3} maxLength={1000} value={deliveryInstructions} onChange={e=>setDeliveryInstructions(e.target.value)} placeholder="Areas served, expected delivery times and how delivery fees are calculated." disabled={!editable} required/>
               </>}
               {(fulfillmentMode==="pickup"||fulfillmentMode==="both")&&<>
                 <label htmlFor="pickup-instructions">Pickup location and collection instructions</label>
-                <textarea id="pickup-instructions" rows={3} maxLength={1000} minLength={20} value={pickupInstructions} onChange={e=>setPickupInstructions(e.target.value)} placeholder="Collection address, opening hours and what customers should bring." disabled={!editable} required/>
+                <textarea id="pickup-instructions" rows={3} maxLength={1000} value={pickupInstructions} onChange={e=>setPickupInstructions(e.target.value)} placeholder="Collection address, opening hours and what customers should bring." disabled={!editable} required/>
               </>}
 
               <h3>Payment methods</h3>
@@ -157,17 +157,17 @@ export default function OnboardingClient({ storeId, userName }: { storeId: strin
               <label className="checkbox-row"><input type="checkbox" checked={paymentMethods.includes("manual")} onChange={e=>togglePayment("manual",e.target.checked)} disabled={!editable}/> Pay the store directly (for example, M-Pesa Till / Paybill)</label>
               {paymentMethods.includes("manual")&&<>
                 <label htmlFor="payment-instructions">Direct payment instructions</label>
-                <textarea id="payment-instructions" rows={3} maxLength={1000} minLength={20} value={paymentInstructions} onChange={e=>setPaymentInstructions(e.target.value)} placeholder="Provide the till/paybill number, account reference and when customers should pay." disabled={!editable} required/>
+                <textarea id="payment-instructions" rows={3} maxLength={1000} value={paymentInstructions} onChange={e=>setPaymentInstructions(e.target.value)} placeholder="Provide the till/paybill number, account reference and when customers should pay." disabled={!editable} required/>
               </>}
 
               <h3>Store policies</h3>
               <p className="billing-note">These notices are displayed to customers before they place an order. Do not include private customer information.</p>
               <label htmlFor="terms-policy">Terms of sale</label>
-              <textarea id="terms-policy" rows={4} maxLength={10000} minLength={30} value={termsPolicy} onChange={e=>setTermsPolicy(e.target.value)} placeholder="Order acceptance, pricing, cancellations and fulfilment terms." disabled={!editable} required/>
+              <textarea id="terms-policy" rows={4} maxLength={10000} value={termsPolicy} onChange={e=>setTermsPolicy(e.target.value)} placeholder="Order acceptance, pricing, cancellations and fulfilment terms." disabled={!editable} required/>
               <label htmlFor="privacy-policy">Customer privacy notice</label>
-              <textarea id="privacy-policy" rows={4} maxLength={10000} minLength={30} value={privacyPolicy} onChange={e=>setPrivacyPolicy(e.target.value)} placeholder="What customer information you collect, why you use it and how customers can contact you." disabled={!editable} required/>
+              <textarea id="privacy-policy" rows={4} maxLength={10000} value={privacyPolicy} onChange={e=>setPrivacyPolicy(e.target.value)} placeholder="What customer information you collect, why you use it and how customers can contact you." disabled={!editable} required/>
               <label htmlFor="returns-policy">Returns, refunds and cancellations</label>
-              <textarea id="returns-policy" rows={4} maxLength={10000} minLength={30} value={returnsPolicy} onChange={e=>setReturnsPolicy(e.target.value)} placeholder="Eligibility, timelines and how customers request a return or refund." disabled={!editable} required/>
+              <textarea id="returns-policy" rows={4} maxLength={10000} value={returnsPolicy} onChange={e=>setReturnsPolicy(e.target.value)} placeholder="Eligibility, timelines and how customers request a return or refund." disabled={!editable} required/>
 
               {editable&&<button className="button button-dark" disabled={busy==="save"}>{busy==="save"?"Saving…":"Save all setup details"}</button>}
             </form>
