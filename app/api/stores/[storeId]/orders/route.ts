@@ -13,7 +13,7 @@ export async function GET(_request: Request, context: { params: Promise<{ storeI
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.user_id', $1, true)", [user.id]);
     const result = await client.query(
-      "SELECT id, order_number, customer_name, customer_email, customer_phone, delivery_address, status, payment_status, payment_method, currency, subtotal_minor, delivery_fee_minor, total_minor, customer_note, created_at FROM orders WHERE store_id=$1 ORDER BY created_at DESC LIMIT 100",
+      "SELECT id, order_number, customer_name, customer_email, customer_phone, delivery_address, fulfillment_method, status, payment_status, payment_method, currency, subtotal_minor, delivery_fee_minor, total_minor, customer_note, created_at FROM orders WHERE store_id=$1 ORDER BY created_at DESC LIMIT 100",
       [storeId]
     );
     await client.query("COMMIT");
