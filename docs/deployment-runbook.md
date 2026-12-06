@@ -1,6 +1,6 @@
 # MobiWave Commerce deployment and operations runbook
 
-Last verified: 25 November 2026
+Last updated: 6 December 2026; infrastructure observations below retain their individual verification dates.
 Repository: malingib/Mobiwave-commerce
 Production project: Vercel mobiwave-commerce in Dwayne's projects (Hobby plan; restricted pilot only)
 Production database: Neon project mobiwave-commerce, project ID jolly-mountain-13278023, default branch main
@@ -52,7 +52,8 @@ Migration 0031 has been applied only to this isolated preview branch. The featur
 Implementation is in the unmerged branch `feat/store-launch-domain-lifecycle`; see `docs/store-launch-domain-lifecycle.md`.
 
 - New stores are draft-first and receive an onboarding record in the same transaction.
-- The server launch validator requires verified account email, valid Kenyan contact phone, business description and at least one published product.
+- The server launch validator requires verified account email, valid Kenyan contact phone, business description, at least one published product, configured delivery/pickup, an explicit supported payment method and customer-facing terms, privacy and returns policies.
+- Migration 0032 persists fulfilment/payment/policy settings and order-level policy acceptance. Public checkout enforces the selected fulfilment/payment options and records a policy-set hash.
 - Complete low-risk stores auto-launch; regulated and uncategorized stores enter the manual-review queue at `/admin/launch-reviews`. Approval/rejection is audited, and the admin store PATCH route cannot bypass launch approval.
 - Domain verification tokens are now intended to be stored as SHA-256 hashes and displayed only once; owners can rotate lost tokens.
 - Domain activation requires verified ownership, Vercel project attachment, DNS routing to Vercel and a valid TLS certificate. The app's DNS/TLS check blocks private/reserved IP targets.
@@ -115,3 +116,15 @@ Inbound Meta media retrieval and outbound WhatsApp/Instagram media sending are s
 - [ ] Deploy the reviewed commit, smoke-test it, and retain a rollback point.
 
 No production release is complete until the exact deployed commit and runtime behavior have been verified.
+
+
+## 11. 6 December implementation follow-up
+
+- PR #26 now includes migration 0032 and the complete merchant launch checklist. It is still unmerged.
+- Migration 0032 adds fulfilment mode/instructions, accepted payment methods, customer policies, and order-level fulfilment and policy-acceptance evidence. Public RLS exposes only active approved storefront policy data; public order inserts require policy acceptance.
+- Public checkout currently supports cash on delivery and direct payment instructions only. It does not claim to collect online payments or initiate customer STK Push.
+- Merchant order management now shows delivery versus pickup details.
+- Inbound WhatsApp and Instagram media retrieval and private scanning are present in the webhook worker. Outbound media sending is supported for WhatsApp only; Instagram outbound attachments remain unsupported.
+- Production environment-variable names for R2 and the Cloudmersive scanner are present, but their authenticated live health check has not been run in this audit. Do not treat credentials being present as proof of working provider access.
+- The MobiWave SMS provider has no confirmed production API key/sender configuration in this audit. Provider-side idempotency and delivery-report authenticity still require confirmation.
+- Migration 0032 has not been applied to production. Do not apply migrations 0031/0032, enable subscription billing, attach merchant domains or open public registration until the latest PR CI and isolated preview acceptance pass and the production migration/release is explicitly approved.
