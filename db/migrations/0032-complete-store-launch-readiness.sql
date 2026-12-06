@@ -50,3 +50,23 @@ CREATE POLICY store_onboarding_public_active_read ON store_onboarding
         AND s.status = 'active'
     )
   );
+
+-- Public checkout inserts must prove that the customer accepted the current
+-- published policy set and that the store has passed the launch gate.
+DROP POLICY orders_public_checkout_insert ON orders;
+CREATE POLICY orders_public_checkout_insert ON orders
+  FOR INSERT WITH CHECK (
+    status = 'pending'
+    AND payment_status = 'unpaid'
+    AND payment_method IN ('cash_on_delivery','manual')
+    AND fulfillment_method IN ('delivery','pickup')
+    AND policy_accepted_at IS NOT NULL
+    AND policy_version_hash ~ '^[a-f0-9]{64}$'
+    AND EXISTS (
+      SELECT 1 FROM stores s
+      JOIN store_onboarding o ON o.store_id=s.id
+      WHERE s.id=orders.store_id
+        AND s.status='active'
+        AND o.launch_status IN ('auto_approved','approved')
+    )
+  );
