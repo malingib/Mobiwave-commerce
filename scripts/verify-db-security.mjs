@@ -42,6 +42,7 @@ const migrationPaths = [
   "db/migrations/0029-subscription-dunning.sql",
   "db/migrations/0030-email-usage-ledger.sql",
   "db/migrations/0031-store-launch-domain-lifecycle.sql",
+  "db/migrations/0032-complete-store-launch-readiness.sql",
 ];
 
 const appUrl = new URL(databaseUrl);
@@ -533,12 +534,12 @@ try {
     );
     assert.equal(crossTenantUpdate.rowCount, 0, "user A must not update tenant B orders");
     const ownOnboardingUpdate = await runtime.query(
-      "UPDATE store_onboarding SET business_description='Tenant A verified update' WHERE store_id=$1",
+      "UPDATE store_onboarding SET business_description='Tenant A verified update', terms_policy='Tenant A terms policy update for RLS test.' WHERE store_id=$1",
       [storeA],
     );
     assert.equal(ownOnboardingUpdate.rowCount, 1, "store owner A must update its own onboarding record");
     const crossTenantOnboardingUpdate = await runtime.query(
-      "UPDATE store_onboarding SET business_description='unauthorized' WHERE store_id=$1",
+      "UPDATE store_onboarding SET business_description='unauthorized', terms_policy='unauthorized' WHERE store_id=$1",
       [storeB],
     );
     assert.equal(crossTenantOnboardingUpdate.rowCount, 0, "store owner A must not update tenant B onboarding");
