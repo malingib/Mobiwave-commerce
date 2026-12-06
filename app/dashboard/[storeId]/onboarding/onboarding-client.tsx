@@ -179,7 +179,7 @@ export default function OnboardingClient({ storeId, userName }: { storeId: strin
               <li>{phone?"✓":"○"} Valid Kenyan business phone (server-validated)</li>
               <li>{description.trim().length>=30?"✓":"○"} Business description</li>
               <li>{Number(data.active_product_count)>0?"✓":"○"} At least one published product</li>
-              <li>{(fulfillmentMode==="pickup"?pickupInstructions:fulfillmentMode==="delivery"?deliveryInstructions:deliveryInstructions&&pickupInstructions).length>=20?"✓":"○"} Delivery / pickup instructions</li>
+              <li>{(fulfillmentMode==="pickup"?pickupInstructions.length>=20:fulfillmentMode==="delivery"?deliveryInstructions.length>=20:deliveryInstructions.length>=20&&pickupInstructions.length>=20)?"✓":"○"} Delivery / pickup instructions</li>
               <li>{paymentMethods.length>0&&(!paymentMethods.includes("manual")||paymentInstructions.trim().length>=20)?"✓":"○"} Payment methods and instructions</li>
               <li>{termsPolicy.trim().length>=30?"✓":"○"} Terms of sale</li>
               <li>{privacyPolicy.trim().length>=30?"✓":"○"} Customer privacy notice</li>
