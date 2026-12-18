@@ -114,10 +114,6 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     let subtotal = 0;
     for (const [id, quantity] of quantities) {
       const product = products.get(id)!;
-      if (product.stock_quantity !== null && product.stock_quantity < quantity) {
-        await client.query("ROLLBACK");
-        return NextResponse.json({ error: product.name + " does not have enough stock available." }, { status: 409 });
-      }
       const line = Number(product.price_minor) * quantity;
       if (!Number.isSafeInteger(line) || !Number.isSafeInteger(subtotal + line)) {
         await client.query("ROLLBACK");
@@ -138,8 +134,12 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
         fulfillmentMethod, policyVersionHash],
     );
     const order = orderResult.rows[0];
-    for (const [id, quantity] of quantities) {
-      const product = products.get(id)!;
+    if (!order.idempotent_replay) {
+      for (const [id, quantity] of quantities) {
+        const product = products.get(id)!;
+        if (product.stock_quantity !== null && product.stock_quantity < quantity) {
+          throw new Error("Stock changed during checkout");
+        }
       const unitPrice = Number(product.price_minor);
       await client.query(
         "INSERT INTO order_items (store_id, order_id, product_id, product_name, sku, quantity, unit_price_minor, line_total_minor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
@@ -150,14 +150,15 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
         if (updated.rowCount !== 1) throw new Error("Stock changed during checkout");
       }
     }
-    await enqueueSms(client, {
-      storeId: store.id,
-      orderId: order.id,
-      recipient: customerPhone,
-      templateKey: "order_received",
-      dedupeKey: `order:${order.id}:received`,
-      payload: { storeName: store.name, customerName, orderNumber: order.order_number, totalMinor: Number(order.total_minor), currency: order.currency },
-    });
+      await enqueueSms(client, {
+        storeId: store.id,
+        orderId: order.id,
+        recipient: customerPhone,
+        templateKey: "order_received",
+        dedupeKey: `order:${order.id}:received`,
+        payload: { storeName: store.name, customerName, orderNumber: order.order_number, totalMinor: Number(order.total_minor), currency: order.currency },
+      });
+    }
     await client.query("COMMIT");
     if (!order.idempotent_replay) after(() => processQueuedSmsBatch());
     return NextResponse.json({
