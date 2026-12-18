@@ -118,9 +118,9 @@ BEGIN
      OR encode(
           public.digest(
             convert_to(
-              v_onboarding.terms_policy || E'\\n---\\n' ||
-              v_onboarding.privacy_policy || E'\\n---\\n' ||
-              v_onboarding.returns_policy,
+              btrim(v_onboarding.terms_policy) || E'\\n---\\n' ||
+              btrim(v_onboarding.privacy_policy) || E'\\n---\\n' ||
+              btrim(v_onboarding.returns_policy),
               'UTF8'
             ),
             'sha256'
