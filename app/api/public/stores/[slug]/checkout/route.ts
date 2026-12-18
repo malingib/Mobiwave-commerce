@@ -102,20 +102,6 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
       items: [...quantities.entries()].sort(([a], [b]) => a.localeCompare(b)),
     })).digest("hex");
 
-    const existing = await client.query(
-      "SELECT id, order_number, total_minor, currency, status, created_at, idempotency_hash FROM orders WHERE store_id=$1 AND idempotency_key=$2 LIMIT 1",
-      [store.id, idempotencyKey],
-    );
-    if (existing.rowCount) {
-      const order = existing.rows[0];
-      if (order.idempotency_hash !== requestFingerprint) {
-        await client.query("ROLLBACK");
-        return NextResponse.json({ error: "This Idempotency-Key was already used for different checkout details." }, { status: 409 });
-      }
-      await client.query("COMMIT");
-      return NextResponse.json({ order: { id: order.id, orderNumber: order.order_number, totalMinor: Number(order.total_minor), currency: order.currency, status: order.status, createdAt: order.created_at }, idempotentReplay: true }, { status: 200 });
-    }
-
     const productIds = [...quantities.keys()];
     const productResult = await client.query(
       "SELECT id, name, sku, price_minor, currency, stock_quantity FROM products WHERE store_id=$1 AND status='active' AND id = ANY($2::uuid[]) FOR UPDATE",
@@ -173,8 +159,11 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
       payload: { storeName: store.name, customerName, orderNumber: order.order_number, totalMinor: Number(order.total_minor), currency: order.currency },
     });
     await client.query("COMMIT");
-    after(() => processQueuedSmsBatch());
-    return NextResponse.json({ order: { id: order.id, orderNumber: order.order_number, totalMinor: Number(order.total_minor), currency: order.currency, status: order.status, createdAt: order.created_at } }, { status: 201 });
+    if (!order.idempotent_replay) after(() => processQueuedSmsBatch());
+    return NextResponse.json({
+      order: { id: order.id, orderNumber: order.order_number, totalMinor: Number(order.total_minor), currency: order.currency, status: order.status, createdAt: order.created_at },
+      ...(order.idempotent_replay ? { idempotentReplay: true } : {}),
+    }, { status: order.idempotent_replay ? 200 : 201 });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     const pgError = error as { code?: string };
