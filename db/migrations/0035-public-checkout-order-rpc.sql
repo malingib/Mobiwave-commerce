@@ -15,6 +15,45 @@ GRANT SELECT ON public.stores, public.store_onboarding TO commerce_checkout_exec
 GRANT INSERT, SELECT ON public.orders TO commerce_checkout_executor;
 GRANT USAGE, SELECT ON SEQUENCE public.orders_order_number_seq TO commerce_checkout_executor;
 GRANT EXECUTE ON FUNCTION public.commerce_public_checkout_store_eligible(uuid) TO commerce_checkout_executor;
+
+-- The executor must not inherit broad store/member SELECT permissions.
+-- These helpers expose only an eligible store's currency and approved
+-- onboarding record to the non-login checkout executor.
+CREATE OR REPLACE FUNCTION public.commerce_public_checkout_store_currency(p_store_id uuid)
+RETURNS char(3)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT s.currency
+  FROM public.stores s
+  WHERE s.id = p_store_id
+    AND s.status = 'active'
+    AND public.commerce_public_checkout_store_eligible(s.id)
+$function$;
+ALTER FUNCTION public.commerce_public_checkout_store_currency(uuid) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.commerce_public_checkout_store_currency(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.commerce_public_checkout_store_currency(uuid) TO commerce_checkout_executor;
+
+CREATE OR REPLACE FUNCTION public.commerce_public_checkout_onboarding(p_store_id uuid)
+RETURNS public.store_onboarding
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+  SELECT o
+  FROM public.store_onboarding o
+  WHERE o.store_id = p_store_id
+    AND o.launch_status IN ('auto_approved', 'approved')
+    AND public.commerce_public_checkout_store_eligible(p_store_id)
+  LIMIT 1
+$function$;
+ALTER FUNCTION public.commerce_public_checkout_onboarding(uuid) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.commerce_public_checkout_onboarding(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.commerce_public_checkout_onboarding(uuid) TO commerce_checkout_executor;
+
 GRANT EXECUTE ON FUNCTION public.commerce_public_checkout_order_allowed(
   uuid, public.order_status, public.payment_status, public.payment_method, text, timestamptz, text
 ) TO commerce_checkout_executor;
@@ -67,7 +106,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $function$
 DECLARE
-  v_store public.stores%ROWTYPE;
+  v_store_currency char(3);
   v_onboarding public.store_onboarding%ROWTYPE;
   v_existing public.orders%ROWTYPE;
   v_onboarding_found boolean;
@@ -92,18 +131,14 @@ BEGIN
     RAISE EXCEPTION 'invalid_public_checkout_order' USING ERRCODE = '22023';
   END IF;
 
-  SELECT s.* INTO v_store
-  FROM public.stores s
-  WHERE s.id = p_store_id AND s.status = 'active';
+  v_store_currency := public.commerce_public_checkout_store_currency(p_store_id);
 
-  IF NOT FOUND THEN
+  IF v_store_currency IS NULL THEN
     RAISE EXCEPTION 'public_checkout_store_not_eligible' USING ERRCODE = '42501';
   END IF;
 
-  SELECT o.* INTO v_onboarding
-  FROM public.store_onboarding o
-  WHERE o.store_id = p_store_id
-    AND o.launch_status IN ('auto_approved', 'approved');
+  SELECT * INTO v_onboarding
+  FROM public.commerce_public_checkout_onboarding(p_store_id);
   v_onboarding_found := FOUND;
 
   IF NOT v_onboarding_found
@@ -155,7 +190,7 @@ BEGIN
   ) VALUES (
     p_store_id, btrim(p_customer_name), nullif(btrim(p_customer_email), ''),
     btrim(p_customer_phone), p_delivery_address,
-    'pending', 'unpaid', p_payment_method, v_store.currency, p_subtotal_minor,
+    'pending', 'unpaid', p_payment_method, v_store_currency, p_subtotal_minor,
     0, p_subtotal_minor, p_customer_note, p_idempotency_key,
     p_idempotency_hash, p_fulfillment_method, clock_timestamp(), p_policy_version_hash
   )
