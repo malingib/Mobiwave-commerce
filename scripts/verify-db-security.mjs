@@ -605,8 +605,7 @@ try {
       "SELECT policyname, permissive, roles, cmd, qual, with_check FROM pg_policies WHERE schemaname='public' AND tablename='orders' ORDER BY policyname",
     );
     const checkoutPredicateDiagnostics = await runtime.query(
-      "SELECT current_setting('app.checkout',true)='true' AS context_ok, 'pending'::order_status='pending' AS status_ok, 'unpaid'::payment_status='unpaid' AS payment_status_ok, 'cash_on_delivery'::payment_method IN ('cash_on_delivery','manual') AS payment_method_ok, 'pickup' IN ('delivery','pickup') AS fulfillment_ok, now() IS NOT NULL AS accepted_at_ok, repeat('a',64) ~ '^[a-f0-9]{64}$' AS policy_hash_ok",
-    );
+      "SELECT current_setting('app.checkout',true)='true' AS context_ok, 'pending'::order_status='pending' AS status_ok, 'unpaid'::payment_status='unpaid' AS payment_status_ok, 'cash_on_delivery'::payment_method IN ('cash_on_delivery','manual') AS payment_method_ok, 'pickup' IN ('delivery','pickup') AS fulfillment_ok, now() IS NOT NULL AS accepted_at_ok, repeat('a',64) ~ '^[a-f0-9]{64}
     let acceptedCheckout;
     try {
       acceptedCheckout = await runtime.query(
@@ -693,16 +692,21 @@ try {
   await runtimePool?.end();
   await authPool?.end();
   await owner.end();
-}
- AS policy_hash_ok",
+} AS policy_hash_ok",
     );
-    console.log("Orders RLS policy diagnostics:", JSON.stringify(orderPolicyDiagnostics.rows));
-    console.log("Public checkout predicate diagnostics:", JSON.stringify(checkoutPredicateDiagnostics.rows));
-    await runtime.query("SAVEPOINT before_accepted_checkout");
-    const acceptedCheckout = await runtime.query(
+    let acceptedCheckout;
+    try {
+      acceptedCheckout = await runtime.query(
       "INSERT INTO orders (store_id,customer_name,customer_phone,status,payment_status,subtotal_minor,total_minor,payment_method,fulfillment_method,policy_accepted_at,policy_version_hash) VALUES ($1,'Customer','254700000003','pending','unpaid',100,100,'cash_on_delivery','pickup',now(),repeat('a',64)) RETURNING id",
       [storeA],
-    );
+      );
+    } catch (error) {
+      throw new Error(
+        "Public checkout insert rejected. Policies: " + JSON.stringify(orderPolicyDiagnostics.rows) +
+        "; predicates: " + JSON.stringify(checkoutPredicateDiagnostics.rows),
+        { cause: error },
+      );
+    }
     assert.equal(acceptedCheckout.rowCount, 1, "public checkout may insert an order with policy acceptance and a valid policy hash");
     await runtime.query("ROLLBACK TO SAVEPOINT before_accepted_checkout");
     await runtime.query("RELEASE SAVEPOINT before_accepted_checkout");
