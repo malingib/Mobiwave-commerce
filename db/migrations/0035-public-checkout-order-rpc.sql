@@ -13,6 +13,7 @@ ALTER ROLE commerce_checkout_executor NOLOGIN NOBYPASSRLS;
 GRANT USAGE ON SCHEMA public TO commerce_checkout_executor;
 GRANT SELECT ON public.stores, public.store_onboarding TO commerce_checkout_executor;
 GRANT INSERT, SELECT ON public.orders TO commerce_checkout_executor;
+GRANT USAGE, SELECT ON SEQUENCE public.orders_order_number_seq TO commerce_checkout_executor;
 GRANT EXECUTE ON FUNCTION public.commerce_public_checkout_store_eligible(uuid) TO commerce_checkout_executor;
 GRANT EXECUTE ON FUNCTION public.commerce_public_checkout_order_allowed(
   uuid, public.order_status, public.payment_status, public.payment_method, text, timestamptz, text
