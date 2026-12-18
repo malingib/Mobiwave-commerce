@@ -613,8 +613,100 @@ try {
         'cash_on_delivery'::payment_method IN ('cash_on_delivery','manual') AS payment_method_ok,
         'pickup' IN ('delivery','pickup') AS fulfillment_ok,
         now() IS NOT NULL AS accepted_at_ok,
-        repeat('a',64) ~ '^[a-f0-9]{64}$' AS policy_hash_ok
-    `);
+        repeat('a',64) ~ '^[a-f0-9]{64}
+    await runtime.query("SAVEPOINT before_accepted_checkout");
+    let acceptedCheckout;
+    try {
+      acceptedCheckout = await runtime.query(
+      "INSERT INTO orders (store_id,customer_name,customer_phone,status,payment_status,subtotal_minor,total_minor,payment_method,fulfillment_method,policy_accepted_at,policy_version_hash) VALUES ($1,'Customer','254700000003','pending','unpaid',100,100,'cash_on_delivery','pickup',now(),repeat('a',64)) RETURNING id",
+      [storeA],
+      );
+    } catch (error) {
+      throw new Error(
+        "Public checkout insert rejected. Policies: " + JSON.stringify(orderPolicyDiagnostics.rows) +
+        "; predicates: " + JSON.stringify(checkoutPredicateDiagnostics.rows),
+        { cause: error },
+      );
+    }
+    assert.equal(acceptedCheckout.rowCount, 1, "public checkout may insert an order with policy acceptance and a valid policy hash");
+    await runtime.query("ROLLBACK TO SAVEPOINT before_accepted_checkout");
+    await runtime.query("RELEASE SAVEPOINT before_accepted_checkout");
+    await runtime.query("SELECT set_config('app.user_id',$1,true)", [userA]);
+    const ownOnboardingUpdate = await runtime.query(
+      "UPDATE store_onboarding SET business_description='Tenant A verified update', terms_policy='Tenant A terms policy update for RLS test.' WHERE store_id=$1",
+      [storeA],
+    );
+    assert.equal(ownOnboardingUpdate.rowCount, 1, "store owner A must update its own onboarding record");
+    const crossTenantOnboardingUpdate = await runtime.query(
+      "UPDATE store_onboarding SET business_description='unauthorized', terms_policy='unauthorized' WHERE store_id=$1",
+      [storeB],
+    );
+    assert.equal(crossTenantOnboardingUpdate.rowCount, 0, "store owner A must not update tenant B onboarding");
+
+    const crossTenantAttachmentUpdate = await runtime.query(
+      "UPDATE conversation_attachments SET scan_status='available' WHERE store_id=$1",
+      [storeB],
+    );
+    assert.equal(crossTenantAttachmentUpdate.rowCount, 0, "user A must not change tenant B attachment visibility");
+
+    await runtime.query("SAVEPOINT before_cross_tenant_attachment_insert");
+    await assert.rejects(
+      runtime.query(
+        "INSERT INTO conversation_attachments (store_id,message_id,storage_key,mime_type) VALUES ($1,$2,'tenant-b/forged-object','image/jpeg')",
+        [storeB, messageB],
+      ),
+      /row-level security/i,
+      "user A must not attach media to tenant B messages",
+    );
+    await runtime.query("ROLLBACK TO SAVEPOINT before_cross_tenant_attachment_insert");
+    await runtime.query("RELEASE SAVEPOINT before_cross_tenant_attachment_insert");
+
+    await runtime.query("SAVEPOINT before_cross_tenant_product_insert");
+    await assert.rejects(
+      runtime.query(
+        "INSERT INTO products (store_id,name,slug,price_minor,status) VALUES ($1,'Intrusion','intrusion',1,'active')",
+        [storeB],
+      ),
+      /row-level security/i,
+      "user A must not insert products into tenant B",
+    );
+    await runtime.query("ROLLBACK TO SAVEPOINT before_cross_tenant_product_insert");
+    await runtime.query("RELEASE SAVEPOINT before_cross_tenant_product_insert");
+    await runtime.query("ROLLBACK");
+  } catch (error) {
+    await runtime.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    runtime.release();
+  }
+
+  const authIdentity = await authPool.query(
+    "SELECT current_user AS role, (SELECT rolbypassrls FROM pg_roles WHERE rolname=current_user) AS bypassrls",
+  );
+  assert.deepEqual(authIdentity.rows[0], { role: "commerce_auth_app", bypassrls: false });
+  await authPool.query('SELECT count(*) FROM public."user"');
+  await assert.rejects(
+    authPool.query("SELECT count(*) FROM public.stores"),
+    /permission denied/i,
+    "Better Auth role must not read commerce stores",
+  );
+  await assert.rejects(
+    runtimePool.query('SELECT count(*) FROM public."user"'),
+    /permission denied/i,
+    "Commerce role must not read Better Auth identity data",
+  );
+
+  console.log("Database security verification passed: runtime roles, least privilege, forced RLS and cross-tenant isolation.");
+} finally {
+  await runtimePool?.end();
+  await authPool?.end();
+  await owner.end();
+}
+ AS policy_hash_ok,
+        commerce_public_checkout_order_allowed($1,'pending'::order_status,'unpaid'::payment_status,'cash_on_delivery'::payment_method,'pickup',now(),repeat('a',64)) AS complete_allowed,
+        (SELECT r.rolname FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner WHERE p.oid='public.commerce_public_checkout_order_allowed(uuid,order_status,payment_status,payment_method,text,timestamp with time zone,text)'::regprocedure) AS validation_function_owner,
+        (SELECT p.prosecdef FROM pg_proc p WHERE p.oid='public.commerce_public_checkout_order_allowed(uuid,order_status,payment_status,payment_method,text,timestamp with time zone,text)'::regprocedure) AS validation_function_security_definer
+    `,[storeA]);
     await runtime.query("SAVEPOINT before_accepted_checkout");
     let acceptedCheckout;
     try {
