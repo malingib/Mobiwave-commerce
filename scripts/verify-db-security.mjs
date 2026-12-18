@@ -44,6 +44,7 @@ const migrationPaths = [
   "db/migrations/0031-store-launch-domain-lifecycle.sql",
   "db/migrations/0032-complete-store-launch-readiness.sql",
   "db/migrations/0033-public-checkout-rls-predicate.sql",
+  "db/migrations/0034-public-checkout-order-validation.sql",
 ];
 
 const appUrl = new URL(databaseUrl);
