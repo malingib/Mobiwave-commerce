@@ -1,0 +1,116 @@
+-- Keep public checkout inserts behind a narrow RPC. The runtime role must not
+-- receive order rows through INSERT ... RETURNING or arbitrary direct inserts.
+CREATE OR REPLACE FUNCTION public.commerce_create_public_checkout_order(
+  p_store_id uuid,
+  p_customer_name text,
+  p_customer_email text,
+  p_customer_phone text,
+  p_delivery_address jsonb,
+  p_payment_method public.payment_method,
+  p_subtotal_minor bigint,
+  p_customer_note text,
+  p_idempotency_key text,
+  p_idempotency_hash text,
+  p_fulfillment_method text,
+  p_policy_version_hash text
+)
+RETURNS TABLE (
+  id uuid,
+  order_number bigint,
+  total_minor bigint,
+  currency char(3),
+  status public.order_status,
+  created_at timestamptz
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $function$
+DECLARE
+  v_store public.stores%ROWTYPE;
+  v_onboarding public.store_onboarding%ROWTYPE;
+BEGIN
+  IF current_setting('app.checkout', true) IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'public_checkout_context_required' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_customer_name IS NULL OR length(btrim(p_customer_name)) NOT BETWEEN 1 AND 160
+     OR p_customer_phone IS NULL OR length(btrim(p_customer_phone)) NOT BETWEEN 7 AND 40
+     OR (p_customer_email IS NOT NULL AND length(p_customer_email) > 254)
+     OR p_subtotal_minor IS NULL OR p_subtotal_minor < 0
+     OR p_delivery_address IS NULL OR jsonb_typeof(p_delivery_address) <> 'object'
+     OR (p_customer_note IS NOT NULL AND length(p_customer_note) > 1000)
+     OR p_idempotency_key IS NULL
+     OR length(p_idempotency_key) NOT BETWEEN 16 AND 128
+     OR p_idempotency_key !~ '^[A-Za-z0-9._:-]+$'
+     OR p_idempotency_hash IS NULL OR p_idempotency_hash !~ '^[a-f0-9]{64}$'
+     OR p_policy_version_hash IS NULL OR p_policy_version_hash !~ '^[a-f0-9]{64}$'
+     OR p_fulfillment_method NOT IN ('delivery', 'pickup')
+     OR p_payment_method NOT IN ('cash_on_delivery', 'manual') THEN
+    RAISE EXCEPTION 'invalid_public_checkout_order' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT s.* INTO v_store
+  FROM public.stores s
+  WHERE s.id = p_store_id AND s.status = 'active';
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'public_checkout_store_not_eligible' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT o.* INTO v_onboarding
+  FROM public.store_onboarding o
+  WHERE o.store_id = p_store_id
+    AND o.launch_status IN ('auto_approved', 'approved');
+
+  IF NOT FOUND
+     OR (v_onboarding.fulfillment_mode NOT IN ('both', p_fulfillment_method))
+     OR NOT (p_payment_method::text = ANY(v_onboarding.payment_methods))
+     OR (p_payment_method = 'manual' AND length(btrim(v_onboarding.payment_instructions)) < 20)
+     OR length(btrim(v_onboarding.terms_policy)) < 30
+     OR length(btrim(v_onboarding.privacy_policy)) < 30
+     OR length(btrim(v_onboarding.returns_policy)) < 30
+     OR encode(
+          public.digest(
+            convert_to(
+              v_onboarding.terms_policy || E'\\n---\\n' ||
+              v_onboarding.privacy_policy || E'\\n---\\n' ||
+              v_onboarding.returns_policy,
+              'UTF8'
+            ),
+            'sha256'
+          ),
+          'hex'
+        ) <> p_policy_version_hash THEN
+    RAISE EXCEPTION 'public_checkout_policy_or_options_changed' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN QUERY
+  INSERT INTO public.orders (
+    store_id, customer_name, customer_email, customer_phone, delivery_address,
+    status, payment_status, payment_method, currency, subtotal_minor,
+    delivery_fee_minor, total_minor, customer_note, idempotency_key,
+    idempotency_hash, fulfillment_method, policy_accepted_at, policy_version_hash
+  ) VALUES (
+    p_store_id, btrim(p_customer_name), nullif(btrim(p_customer_email), ''),
+    btrim(p_customer_phone), p_delivery_address,
+    'pending', 'unpaid', p_payment_method, v_store.currency, p_subtotal_minor,
+    0, p_subtotal_minor, p_customer_note, p_idempotency_key,
+    p_idempotency_hash, p_fulfillment_method, clock_timestamp(), p_policy_version_hash
+  )
+  RETURNING orders.id, orders.order_number, orders.total_minor,
+            orders.currency, orders.status, orders.created_at;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.commerce_create_public_checkout_order(
+  uuid, text, text, text, jsonb, public.payment_method, bigint, text, text, text, text, text
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.commerce_create_public_checkout_order(
+  uuid, text, text, text, jsonb, public.payment_method, bigint, text, text, text, text, text
+) TO commerce_runtime_app;
+
+-- All order reads remain tenant-member-only. Public callers get only the
+-- narrowly selected return values from the function above.
+REVOKE INSERT ON public.orders FROM commerce_runtime;
