@@ -592,11 +592,14 @@ try {
          (SELECT status FROM stores WHERE id=$1) AS store_status,
          (SELECT launch_status FROM store_onboarding WHERE store_id=$1) AS launch_status,
          current_setting('app.user_id',true) AS user_id,
-         current_setting('app.checkout',true) AS checkout_context`,
+         current_setting('app.checkout',true) AS checkout_context,
+         commerce_public_checkout_store_eligible($1) AS checkout_eligible,
+         has_function_privilege(current_user, 'public.commerce_public_checkout_store_eligible(uuid)', 'EXECUTE') AS checkout_function_executable`,
       [storeA],
     );
     assert.deepEqual(checkoutEligibility.rows[0], {
       store_status: "active", launch_status: "auto_approved", user_id: "", checkout_context: "true",
+      checkout_eligible: true, checkout_function_executable: true,
     }, "public checkout context must see an active approved store");
     await runtime.query("SAVEPOINT before_accepted_checkout");
     const acceptedCheckout = await runtime.query(
