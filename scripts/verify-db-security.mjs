@@ -574,6 +574,7 @@ try {
 
     // The RPC itself rejects calls outside checkout context and rejects stale
     // or forged policy acceptance hashes.
+    await runtime.query("SELECT set_config('app.checkout','false',true)");
     await runtime.query("SAVEPOINT before_checkout_without_policy_acceptance");
     await assert.rejects(
       runtime.query(
