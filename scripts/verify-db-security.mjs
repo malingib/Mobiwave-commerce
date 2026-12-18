@@ -601,9 +601,6 @@ try {
       store_status: "active", launch_status: "auto_approved", user_id: "", checkout_context: "true",
       checkout_eligible: true, checkout_function_executable: true,
     }, "public checkout context must see an active approved store");
-    const orderPolicyDiagnostics = await runtime.query(
-      "SELECT policyname, permissive, roles, cmd, qual, with_check FROM pg_policies WHERE schemaname='public' AND tablename='orders' ORDER BY policyname",
-    );
     const checkoutPredicateDiagnostics = await runtime.query(`
       SELECT
         current_setting('app.checkout',true)='true' AS context_ok,
@@ -633,6 +630,19 @@ try {
       "complete public checkout validation must accept the valid test order");
     assert.equal(checkoutPredicateDiagnostics.rows[0].validation_function_security_definer, true,
       "checkout validation must execute as SECURITY DEFINER");
+    const checkoutExecutor = await owner.query(
+      "SELECT rolcanlogin, rolbypassrls FROM pg_roles WHERE rolname='commerce_checkout_executor'",
+    );
+    assert.deepEqual(checkoutExecutor.rows[0], { rolcanlogin: false, rolbypassrls: false },
+      "checkout executor must be a non-login role that does not bypass RLS");
+    const checkoutFunctionOwner = await runtime.query(
+      `SELECT r.rolname, r.rolcanlogin, r.rolbypassrls, p.prosecdef
+         FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner
+        WHERE p.oid='public.commerce_create_public_checkout_order(uuid,text,text,text,jsonb,payment_method,bigint,text,text,text,text,text)'::regprocedure`,
+    );
+    assert.deepEqual(checkoutFunctionOwner.rows[0], {
+      rolname: "commerce_checkout_executor", rolcanlogin: false, rolbypassrls: false, prosecdef: true,
+    }, "checkout RPC must run as the dedicated non-login RLS executor");
     const policyHashResult = await runtime.query(
       `SELECT encode(public.digest(convert_to(
          terms_policy || chr(92) || 'n---' || chr(92) || 'n' ||
