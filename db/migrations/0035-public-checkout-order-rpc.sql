@@ -1,5 +1,41 @@
--- Keep public checkout inserts behind a narrow RPC. The runtime role must not
--- receive order rows through INSERT ... RETURNING or arbitrary direct inserts.
+-- Keep public checkout inserts behind a narrow RPC owned by a non-login,
+-- NOBYPASSRLS executor. The browser-facing runtime role cannot read or insert
+-- order rows directly.
+DO $role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'commerce_checkout_executor') THEN
+    CREATE ROLE commerce_checkout_executor NOLOGIN NOBYPASSRLS;
+  END IF;
+END
+$role$;
+
+GRANT USAGE ON SCHEMA public TO commerce_checkout_executor;
+GRANT SELECT ON public.stores, public.store_onboarding TO commerce_checkout_executor;
+GRANT INSERT, SELECT ON public.orders TO commerce_checkout_executor;
+GRANT EXECUTE ON FUNCTION public.commerce_public_checkout_store_eligible(uuid) TO commerce_checkout_executor;
+GRANT EXECUTE ON FUNCTION public.commerce_public_checkout_order_allowed(
+  uuid, public.order_status, public.payment_status, public.payment_method, text, timestamptz, text
+) TO commerce_checkout_executor;
+
+DROP POLICY IF EXISTS stores_checkout_executor_read ON public.stores;
+CREATE POLICY stores_checkout_executor_read ON public.stores
+  FOR SELECT TO commerce_checkout_executor
+  USING (public.commerce_public_checkout_store_eligible(id));
+
+DROP POLICY IF EXISTS orders_public_checkout_insert ON public.orders;
+CREATE POLICY orders_public_checkout_insert ON public.orders
+  FOR INSERT TO commerce_checkout_executor
+  WITH CHECK (
+    public.commerce_public_checkout_order_allowed(
+      store_id, status, payment_status, payment_method, fulfillment_method,
+      policy_accepted_at, policy_version_hash
+    )
+  );
+
+DROP POLICY IF EXISTS orders_checkout_executor_read ON public.orders;
+CREATE POLICY orders_checkout_executor_read ON public.orders
+  FOR SELECT TO commerce_checkout_executor
+  USING (current_setting('app.checkout', true) = 'true');
 CREATE OR REPLACE FUNCTION public.commerce_create_public_checkout_order(
   p_store_id uuid,
   p_customer_name text,
@@ -103,6 +139,10 @@ BEGIN
             orders.currency, orders.status, orders.created_at;
 END;
 $function$;
+
+ALTER FUNCTION public.commerce_create_public_checkout_order(
+  uuid, text, text, text, jsonb, public.payment_method, bigint, text, text, text, text, text
+) OWNER TO commerce_checkout_executor;
 
 REVOKE ALL ON FUNCTION public.commerce_create_public_checkout_order(
   uuid, text, text, text, jsonb, public.payment_method, bigint, text, text, text, text, text
