@@ -604,9 +604,16 @@ try {
     const orderPolicyDiagnostics = await runtime.query(
       "SELECT policyname, permissive, roles, cmd, qual, with_check FROM pg_policies WHERE schemaname='public' AND tablename='orders' ORDER BY policyname",
     );
-    const checkoutPredicateDiagnostics = await runtime.query(
-      "SELECT current_setting('app.checkout',true)='true' AS context_ok, 'pending'::order_status='pending' AS status_ok, 'unpaid'::payment_status='unpaid' AS payment_status_ok, 'cash_on_delivery'::payment_method IN ('cash_on_delivery','manual') AS payment_method_ok, 'pickup' IN ('delivery','pickup') AS fulfillment_ok, now() IS NOT NULL AS accepted_at_ok, repeat('a',64) ~ '^[a-f0-9]{64}
-    await runtime.query("SAVEPOINT before_accepted_checkout");
+    const checkoutPredicateDiagnostics = await runtime.query(`
+      SELECT
+        current_setting('app.checkout',true)='true' AS context_ok,
+        'pending'::order_status='pending' AS status_ok,
+        'unpaid'::payment_status='unpaid' AS payment_status_ok,
+        'cash_on_delivery'::payment_method IN ('cash_on_delivery','manual') AS payment_method_ok,
+        'pickup' IN ('delivery','pickup') AS fulfillment_ok,
+        now() IS NOT NULL AS accepted_at_ok,
+        repeat('a',64) ~ '^[a-f0-9]{64}$' AS policy_hash_ok
+    `);
     let acceptedCheckout;
     try {
       acceptedCheckout = await runtime.query(
