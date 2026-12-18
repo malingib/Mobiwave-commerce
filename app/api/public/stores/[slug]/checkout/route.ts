@@ -141,9 +141,9 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
           throw new Error("Stock changed during checkout");
         }
         const unitPrice = Number(product.price_minor);
-      await client.query(
-        "INSERT INTO order_items (store_id, order_id, product_id, product_name, sku, quantity, unit_price_minor, line_total_minor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-        [store.id, order.id, product.id, product.name, product.sku, quantity, unitPrice, unitPrice * quantity],
+        await client.query(
+          "INSERT INTO order_items (store_id, order_id, product_id, product_name, sku, quantity, unit_price_minor, line_total_minor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+          [store.id, order.id, product.id, product.name, product.sku, quantity, unitPrice, unitPrice * quantity],
         );
         if (product.stock_quantity !== null) {
           const updated = await client.query("UPDATE products SET stock_quantity=stock_quantity-$1, updated_at=now() WHERE id=$2 AND store_id=$3 AND stock_quantity >= $1", [quantity, id, store.id]);
