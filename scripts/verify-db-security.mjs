@@ -663,6 +663,31 @@ try {
     );
     assert.equal(acceptedCheckout.rowCount, 1, "public checkout RPC must create and return one policy-accepted order");
     assert.equal(acceptedCheckout.rows[0].total_minor, "100", "checkout RPC must return the server-calculated order total");
+    assert.equal(acceptedCheckout.rows[0].idempotent_replay, false, "first checkout attempt must be marked as new");
+    const replayedCheckout = await runtime.query(
+      `SELECT * FROM public.commerce_create_public_checkout_order(
+        $1, 'Customer', NULL, '254700000003', '{"fulfillmentMethod":"pickup"}'::jsonb,
+        'cash_on_delivery'::payment_method, 100, NULL, 'test-idempotency-0002',
+        repeat('b',64), 'pickup', $2
+      )`,
+      [storeA, currentPolicyHash],
+    );
+    assert.equal(replayedCheckout.rows[0].id, acceptedCheckout.rows[0].id,
+      "same idempotency key and fingerprint must return the original order");
+    assert.equal(replayedCheckout.rows[0].idempotent_replay, true,
+      "repeated checkout must be identified as an idempotent replay");
+    await assert.rejects(
+      runtime.query(
+        `SELECT * FROM public.commerce_create_public_checkout_order(
+          $1, 'Customer', NULL, '254700000003', '{"fulfillmentMethod":"pickup"}'::jsonb,
+          'cash_on_delivery'::payment_method, 100, NULL, 'test-idempotency-0002',
+          repeat('d',64), 'pickup', $2
+        )`,
+        [storeA, currentPolicyHash],
+      ),
+      /public_checkout_idempotency_conflict/i,
+      "reusing an idempotency key for different order data must be rejected",
+    );
     await runtime.query("ROLLBACK TO SAVEPOINT before_accepted_checkout");
     await runtime.query("RELEASE SAVEPOINT before_accepted_checkout");
 
