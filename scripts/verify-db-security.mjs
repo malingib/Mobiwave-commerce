@@ -645,8 +645,8 @@ try {
     }, "checkout RPC must run as the dedicated non-login RLS executor");
     const policyHashResult = await runtime.query(
       `SELECT encode(public.digest(convert_to(
-         terms_policy || chr(92) || 'n---' || chr(92) || 'n' ||
-         privacy_policy || chr(92) || 'n---' || chr(92) || 'n' || returns_policy,
+         btrim(terms_policy) || chr(92) || 'n---' || chr(92) || 'n' ||
+         btrim(privacy_policy) || chr(92) || 'n---' || chr(92) || 'n' || btrim(returns_policy),
          'UTF8'), 'sha256'), 'hex') AS policy_hash
        FROM store_onboarding WHERE store_id=$1`,
       [storeA],
