@@ -34,6 +34,7 @@ CREATE POLICY orders_public_checkout_insert ON orders
     AND payment_status = 'unpaid'
     AND payment_method IN ('cash_on_delivery', 'manual')
     AND fulfillment_method IN ('delivery', 'pickup')
+    AND current_setting('app.checkout', true) = 'true'
     AND policy_accepted_at IS NOT NULL
     AND policy_version_hash ~ '^[a-f0-9]{64}$'
     AND commerce_public_checkout_store_eligible(store_id)
