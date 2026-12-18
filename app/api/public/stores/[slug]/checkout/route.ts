@@ -144,15 +144,11 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
       ? { fulfillmentMethod, address }
       : { fulfillmentMethod, pickupInstructions: store.pickup_instructions };
     const orderResult = await client.query(
-      `INSERT INTO orders (
-        store_id, customer_name, customer_email, customer_phone, delivery_address,
-        status, payment_status, payment_method, currency, subtotal_minor, delivery_fee_minor,
-        total_minor, customer_note, idempotency_key, idempotency_hash,
-        fulfillment_method, policy_accepted_at, policy_version_hash
-      ) VALUES ($1,$2,$3,$4,$5::jsonb,'pending','unpaid',$6,$7,$8,0,$8,$9,$10,$11,$12,now(),$13)
-      RETURNING id, order_number, total_minor, currency, status, created_at`,
+      `SELECT * FROM public.commerce_create_public_checkout_order(
+        $1, $2, $3, $4, $5::jsonb, $6::payment_method, $7, $8, $9, $10, $11, $12
+      )`,
       [store.id, customerName, customerEmail || null, customerPhone, JSON.stringify(fulfilmentAddress),
-        paymentMethod, store.currency || "KES", subtotal, note, idempotencyKey, requestFingerprint,
+        paymentMethod, subtotal, note, idempotencyKey, requestFingerprint,
         fulfillmentMethod, policyVersionHash],
     );
     const order = orderResult.rows[0];
