@@ -56,7 +56,8 @@ RETURNS TABLE (
   total_minor bigint,
   currency char(3),
   status public.order_status,
-  created_at timestamptz
+  created_at timestamptz,
+  idempotent_replay boolean
 )
 LANGUAGE plpgsql
 VOLATILE
@@ -66,6 +67,7 @@ AS $function$
 DECLARE
   v_store public.stores%ROWTYPE;
   v_onboarding public.store_onboarding%ROWTYPE;
+  v_existing public.orders%ROWTYPE;
 BEGIN
   IF current_setting('app.checkout', true) IS DISTINCT FROM 'true' THEN
     RAISE EXCEPTION 'public_checkout_context_required' USING ERRCODE = '42501';
@@ -99,6 +101,20 @@ BEGIN
   FROM public.store_onboarding o
   WHERE o.store_id = p_store_id
     AND o.launch_status IN ('auto_approved', 'approved');
+
+  SELECT o.* INTO v_existing
+  FROM public.orders o
+  WHERE o.store_id = p_store_id AND o.idempotency_key = p_idempotency_key
+  LIMIT 1;
+
+  IF FOUND THEN
+    IF v_existing.idempotency_hash IS DISTINCT FROM p_idempotency_hash THEN
+      RAISE EXCEPTION 'public_checkout_idempotency_conflict' USING ERRCODE = '23505';
+    END IF;
+    RETURN QUERY SELECT v_existing.id, v_existing.order_number, v_existing.total_minor,
+                        v_existing.currency, v_existing.status, v_existing.created_at, true;
+    RETURN;
+  END IF;
 
   IF NOT FOUND
      OR (v_onboarding.fulfillment_mode NOT IN ('both', p_fulfillment_method))
@@ -136,7 +152,7 @@ BEGIN
     p_idempotency_hash, p_fulfillment_method, clock_timestamp(), p_policy_version_hash
   )
   RETURNING orders.id, orders.order_number, orders.total_minor,
-            orders.currency, orders.status, orders.created_at;
+            orders.currency, orders.status, orders.created_at, false;
 END;
 $function$;
 
