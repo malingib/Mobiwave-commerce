@@ -569,6 +569,23 @@ try {
     );
     await runtime.query("ROLLBACK TO SAVEPOINT before_checkout_without_policy_acceptance");
     await runtime.query("RELEASE SAVEPOINT before_checkout_without_policy_acceptance");
+
+    // A valid-looking order must still be rejected outside the explicit
+    // storefront checkout transaction context.
+    await runtime.query("SELECT set_config('app.checkout','false',true)");
+    await runtime.query("SAVEPOINT before_checkout_without_context");
+    await assert.rejects(
+      runtime.query(
+        "INSERT INTO orders (store_id,customer_name,customer_phone,status,payment_status,subtotal_minor,total_minor,payment_method,fulfillment_method,policy_accepted_at,policy_version_hash) VALUES ($1,'Customer','254700000003','pending','unpaid',100,100,'cash_on_delivery','pickup',now(),repeat('a',64))",
+        [storeA],
+      ),
+      /row-level security/i,
+      "public checkout must require an explicit checkout context",
+    );
+    await runtime.query("ROLLBACK TO SAVEPOINT before_checkout_without_context");
+    await runtime.query("RELEASE SAVEPOINT before_checkout_without_context");
+    await runtime.query("SELECT set_config('app.checkout','true',true)");
+
     const checkoutEligibility = await runtime.query(
       `SELECT
          (SELECT status FROM stores WHERE id=$1) AS store_status,
