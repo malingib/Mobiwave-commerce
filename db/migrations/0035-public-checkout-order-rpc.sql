@@ -108,6 +108,8 @@ BEGIN
 
   IF NOT v_onboarding_found
      OR (v_onboarding.fulfillment_mode NOT IN ('both', p_fulfillment_method))
+     OR (p_fulfillment_method = 'delivery' AND length(btrim(v_onboarding.delivery_instructions)) < 20)
+     OR (p_fulfillment_method = 'pickup' AND length(btrim(v_onboarding.pickup_instructions)) < 20)
      OR NOT (p_payment_method::text = ANY(v_onboarding.payment_methods))
      OR (p_payment_method = 'manual' AND length(btrim(v_onboarding.payment_instructions)) < 20)
      OR length(btrim(v_onboarding.terms_policy)) < 30
