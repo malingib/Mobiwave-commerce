@@ -68,6 +68,7 @@ DECLARE
   v_store public.stores%ROWTYPE;
   v_onboarding public.store_onboarding%ROWTYPE;
   v_existing public.orders%ROWTYPE;
+  v_onboarding_found boolean;
 BEGIN
   IF current_setting('app.checkout', true) IS DISTINCT FROM 'true' THEN
     RAISE EXCEPTION 'public_checkout_context_required' USING ERRCODE = '42501';
@@ -101,22 +102,9 @@ BEGIN
   FROM public.store_onboarding o
   WHERE o.store_id = p_store_id
     AND o.launch_status IN ('auto_approved', 'approved');
+  v_onboarding_found := FOUND;
 
-  SELECT o.* INTO v_existing
-  FROM public.orders o
-  WHERE o.store_id = p_store_id AND o.idempotency_key = p_idempotency_key
-  LIMIT 1;
-
-  IF FOUND THEN
-    IF v_existing.idempotency_hash IS DISTINCT FROM p_idempotency_hash THEN
-      RAISE EXCEPTION 'public_checkout_idempotency_conflict' USING ERRCODE = '23505';
-    END IF;
-    RETURN QUERY SELECT v_existing.id, v_existing.order_number, v_existing.total_minor,
-                        v_existing.currency, v_existing.status, v_existing.created_at, true;
-    RETURN;
-  END IF;
-
-  IF NOT FOUND
+  IF NOT v_onboarding_found
      OR (v_onboarding.fulfillment_mode NOT IN ('both', p_fulfillment_method))
      OR NOT (p_payment_method::text = ANY(v_onboarding.payment_methods))
      OR (p_payment_method = 'manual' AND length(btrim(v_onboarding.payment_instructions)) < 20)
@@ -136,6 +124,20 @@ BEGIN
           'hex'
         ) <> p_policy_version_hash THEN
     RAISE EXCEPTION 'public_checkout_policy_or_options_changed' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT o.* INTO v_existing
+  FROM public.orders o
+  WHERE o.store_id = p_store_id AND o.idempotency_key = p_idempotency_key
+  LIMIT 1;
+
+  IF FOUND THEN
+    IF v_existing.idempotency_hash IS DISTINCT FROM p_idempotency_hash THEN
+      RAISE EXCEPTION 'public_checkout_idempotency_conflict' USING ERRCODE = '23505';
+    END IF;
+    RETURN QUERY SELECT v_existing.id, v_existing.order_number, v_existing.total_minor,
+                        v_existing.currency, v_existing.status, v_existing.created_at, true;
+    RETURN;
   END IF;
 
   RETURN QUERY
