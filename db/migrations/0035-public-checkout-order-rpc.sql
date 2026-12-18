@@ -8,6 +8,7 @@ BEGIN
   END IF;
 END
 $role$;
+ALTER ROLE commerce_checkout_executor NOLOGIN NOBYPASSRLS;
 
 GRANT USAGE ON SCHEMA public TO commerce_checkout_executor;
 GRANT SELECT ON public.stores, public.store_onboarding TO commerce_checkout_executor;
@@ -125,6 +126,8 @@ BEGIN
         ) <> p_policy_version_hash THEN
     RAISE EXCEPTION 'public_checkout_policy_or_options_changed' USING ERRCODE = '42501';
   END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(p_store_id::text || ':' || p_idempotency_key, 0));
 
   SELECT o.* INTO v_existing
   FROM public.orders o
