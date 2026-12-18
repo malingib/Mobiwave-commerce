@@ -45,6 +45,7 @@ const migrationPaths = [
   "db/migrations/0032-complete-store-launch-readiness.sql",
   "db/migrations/0033-public-checkout-rls-predicate.sql",
   "db/migrations/0034-public-checkout-order-validation.sql",
+  "db/migrations/0035-public-checkout-order-rpc.sql",
 ];
 
 const appUrl = new URL(databaseUrl);
@@ -560,32 +561,30 @@ try {
 
     await runtime.query("SELECT set_config('app.user_id','',true)");
     await runtime.query("SELECT set_config('app.checkout','true',true)");
+    assert.equal(
+      (await runtime.query("SELECT has_table_privilege(current_user,'public.orders','INSERT') AS can_insert")).rows[0].can_insert,
+      false,
+      "runtime callers must not create orders through unrestricted direct INSERT",
+    );
+    assert.equal(
+      (await runtime.query("SELECT has_function_privilege(current_user,'public.commerce_create_public_checkout_order(uuid,text,text,text,jsonb,payment_method,bigint,text,text,text,text,text)','EXECUTE') AS can_checkout")).rows[0].can_checkout,
+      true,
+      "runtime callers must execute the scoped public checkout function",
+    );
+
+    // The RPC itself rejects calls outside checkout context and rejects stale
+    // or forged policy acceptance hashes.
     await runtime.query("SAVEPOINT before_checkout_without_policy_acceptance");
     await assert.rejects(
       runtime.query(
-        "INSERT INTO orders (store_id,customer_name,customer_phone,subtotal_minor,total_minor,payment_method) VALUES ($1,'Customer','254700000003',100,100,'cash_on_delivery')",
+        "SELECT * FROM public.commerce_create_public_checkout_order($1,'Customer',NULL,'254700000003','{}'::jsonb,'cash_on_delivery',100,NULL,'test-idempotency-0001',repeat('b',64),'pickup',repeat('a',64))",
         [storeA],
       ),
-      /row-level security/i,
-      "public checkout must not insert an order without policy acceptance",
+      /public_checkout_context_required/i,
+      "public checkout RPC must require an explicit checkout context",
     );
     await runtime.query("ROLLBACK TO SAVEPOINT before_checkout_without_policy_acceptance");
     await runtime.query("RELEASE SAVEPOINT before_checkout_without_policy_acceptance");
-
-    // A valid-looking order must still be rejected outside the explicit
-    // storefront checkout transaction context.
-    await runtime.query("SELECT set_config('app.checkout','false',true)");
-    await runtime.query("SAVEPOINT before_checkout_without_context");
-    await assert.rejects(
-      runtime.query(
-        "INSERT INTO orders (store_id,customer_name,customer_phone,status,payment_status,subtotal_minor,total_minor,payment_method,fulfillment_method,policy_accepted_at,policy_version_hash) VALUES ($1,'Customer','254700000003','pending','unpaid',100,100,'cash_on_delivery','pickup',now(),repeat('a',64))",
-        [storeA],
-      ),
-      /row-level security/i,
-      "public checkout must require an explicit checkout context",
-    );
-    await runtime.query("ROLLBACK TO SAVEPOINT before_checkout_without_context");
-    await runtime.query("RELEASE SAVEPOINT before_checkout_without_context");
     await runtime.query("SELECT set_config('app.checkout','true',true)");
 
     const checkoutEligibility = await runtime.query(
@@ -634,23 +633,44 @@ try {
       "complete public checkout validation must accept the valid test order");
     assert.equal(checkoutPredicateDiagnostics.rows[0].validation_function_security_definer, true,
       "checkout validation must execute as SECURITY DEFINER");
-    await runtime.query("SAVEPOINT before_accepted_checkout");
-    let acceptedCheckout;
-    try {
-      acceptedCheckout = await runtime.query(
-      "INSERT INTO orders (store_id,customer_name,customer_phone,status,payment_status,subtotal_minor,total_minor,payment_method,fulfillment_method,policy_accepted_at,policy_version_hash) VALUES ($1,'Customer','254700000003','pending','unpaid',100,100,'cash_on_delivery','pickup',now(),repeat('a',64)) RETURNING id",
+    const policyHashResult = await runtime.query(
+      `SELECT encode(public.digest(convert_to(
+         terms_policy || chr(92) || 'n---' || chr(92) || 'n' ||
+         privacy_policy || chr(92) || 'n---' || chr(92) || 'n' || returns_policy,
+         'UTF8'), 'sha256'), 'hex') AS policy_hash
+       FROM store_onboarding WHERE store_id=$1`,
       [storeA],
-      );
-    } catch (error) {
-      throw new Error(
-        "Public checkout insert rejected. Policies: " + JSON.stringify(orderPolicyDiagnostics.rows) +
-        "; predicates: " + JSON.stringify(checkoutPredicateDiagnostics.rows),
-        { cause: error },
-      );
-    }
-    assert.equal(acceptedCheckout.rowCount, 1, "public checkout may insert an order with policy acceptance and a valid policy hash");
+    );
+    const currentPolicyHash = policyHashResult.rows[0].policy_hash;
+    await runtime.query("SAVEPOINT before_accepted_checkout");
+    const acceptedCheckout = await runtime.query(
+      `SELECT * FROM public.commerce_create_public_checkout_order(
+        $1, 'Customer', NULL, '254700000003', '{"fulfillmentMethod":"pickup"}'::jsonb,
+        'cash_on_delivery'::payment_method, 100, NULL, 'test-idempotency-0002',
+        repeat('b',64), 'pickup', $2
+      )`,
+      [storeA, currentPolicyHash],
+    );
+    assert.equal(acceptedCheckout.rowCount, 1, "public checkout RPC must create and return one policy-accepted order");
+    assert.equal(acceptedCheckout.rows[0].total_minor, "100", "checkout RPC must return the server-calculated order total");
     await runtime.query("ROLLBACK TO SAVEPOINT before_accepted_checkout");
     await runtime.query("RELEASE SAVEPOINT before_accepted_checkout");
+
+    await runtime.query("SAVEPOINT before_stale_checkout_policy");
+    await assert.rejects(
+      runtime.query(
+        `SELECT * FROM public.commerce_create_public_checkout_order(
+          $1, 'Customer', NULL, '254700000003', '{"fulfillmentMethod":"pickup"}'::jsonb,
+          'cash_on_delivery'::payment_method, 100, NULL, 'test-idempotency-0003',
+          repeat('c',64), 'pickup', repeat('a',64)
+        )`,
+        [storeA],
+      ),
+      /public_checkout_policy_or_options_changed/i,
+      "checkout RPC must reject stale or forged policy hashes",
+    );
+    await runtime.query("ROLLBACK TO SAVEPOINT before_stale_checkout_policy");
+    await runtime.query("RELEASE SAVEPOINT before_stale_checkout_policy");
     await runtime.query("SELECT set_config('app.user_id',$1,true)", [userA]);
     const ownOnboardingUpdate = await runtime.query(
       "UPDATE store_onboarding SET business_description='Tenant A verified update', terms_policy='Tenant A terms policy update for RLS test.' WHERE store_id=$1",
