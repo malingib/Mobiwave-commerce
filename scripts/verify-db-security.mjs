@@ -47,6 +47,7 @@ const migrationPaths = [
   "db/migrations/0034-public-checkout-order-validation.sql",
   "db/migrations/0035-public-checkout-order-rpc.sql",
   "db/migrations/0036-public-checkout-idempotency-lookup.sql",
+  "db/migrations/0037-isolate-checkout-from-member-order-policy.sql",
 ];
 
 const appUrl = new URL(databaseUrl);
