@@ -640,14 +640,14 @@ try {
       "checkout executor must be a non-login role that does not bypass RLS");
 
     const orderMemberPolicyRoles = await owner.query(
-      `SELECT array_agg(r.rolname ORDER BY r.rolname) AS roles
+      `SELECT string_agg(r.rolname, ',' ORDER BY r.rolname) AS roles
          FROM pg_policy p
          CROSS JOIN LATERAL unnest(p.polroles) AS policy_role_oid
          JOIN pg_roles r ON r.oid = policy_role_oid
         WHERE p.polrelid = 'public.orders'::regclass
           AND p.polname = 'orders_member_access'`,
     );
-    assert.deepEqual(orderMemberPolicyRoles.rows[0].roles, ["commerce_runtime"],
+    assert.equal(orderMemberPolicyRoles.rows[0].roles, "commerce_runtime",
       "member order policy must not be evaluated by the isolated public checkout executor");
     const checkoutFunctionOwner = await runtime.query(
       `SELECT r.rolname, r.rolcanlogin, r.rolbypassrls, p.prosecdef
