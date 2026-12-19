@@ -1,7 +1,7 @@
 # Store onboarding and custom-domain lifecycle
 
 Status: implementation branch `feat/store-launch-domain-lifecycle`
-Database migrations: `0031-store-launch-domain-lifecycle.sql` and `0032-complete-store-launch-readiness.sql`
+Database migrations: `0031`–`0037` (launch lifecycle, checkout policy validation, restricted checkout RPC and role isolation)
 Production activation: **not yet approved or deployed**
 
 ## Draft-first merchant onboarding
@@ -107,3 +107,14 @@ Do not copy production database credentials into Preview. Do not apply migration
 - Merchant order management displays the selected delivery or pickup method and the relevant fulfilment details.
 
 Migration 0032 is part of the PR and isolated-preview validation. It has not been applied to production. Existing stores are backfilled with conservative defaults (delivery and cash on delivery) but remain incomplete until they provide all mandatory details.
+
+
+## Public checkout database isolation (migrations 0033–0037)
+
+Public checkout is executed through a narrow database RPC; the browser-facing commerce runtime cannot insert directly into `orders`. The RPC runs as the non-login, `NOBYPASSRLS` `commerce_checkout_executor` role and validates store launch eligibility, the currently published fulfilment/payment options, and the exact accepted policy-set hash before creating an order.
+
+Idempotency replay lookup is isolated in a separate `SECURITY DEFINER` helper owned by `postgres`. Only `commerce_checkout_executor` can execute it; the normal commerce runtime cannot call it or read order rows through that helper. The helper returns zero rows when no matching order exists, preserving correct PL/pgSQL `FOUND` semantics.
+
+Migration 0037 scopes the merchant-membership order policy to `commerce_runtime`. The checkout executor has no access to `store_memberships`, so it must not evaluate a merchant-member policy as part of its public INSERT. The dedicated checkout policy remains responsible for its narrow insert permission. CI verifies the policy role target, runtime/helper privileges, executor role attributes, successful checkout, idempotent replay, and conflicting-key rejection.
+
+These migrations are forward-only and must be applied in numeric order on an isolated preview branch before any production migration is considered.
