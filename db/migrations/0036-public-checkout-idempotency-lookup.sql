@@ -6,7 +6,7 @@ CREATE OR REPLACE FUNCTION public.commerce_public_checkout_existing_order(
   p_store_id uuid,
   p_idempotency_key text
 )
-RETURNS public.orders
+RETURNS SETOF public.orders
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
