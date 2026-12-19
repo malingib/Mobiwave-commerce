@@ -46,6 +46,7 @@ const migrationPaths = [
   "db/migrations/0033-public-checkout-rls-predicate.sql",
   "db/migrations/0034-public-checkout-order-validation.sql",
   "db/migrations/0035-public-checkout-order-rpc.sql",
+  "db/migrations/0036-public-checkout-idempotency-lookup.sql",
 ];
 
 const appUrl = new URL(databaseUrl);
@@ -644,6 +645,23 @@ try {
     assert.deepEqual(checkoutFunctionOwner.rows[0], {
       rolname: "commerce_checkout_executor", rolcanlogin: false, rolbypassrls: false, prosecdef: true,
     }, "checkout RPC must run as the dedicated non-login RLS executor");
+
+    const idempotencyLookupSecurity = await runtime.query(
+      `SELECT
+         has_function_privilege(current_user, 'public.commerce_public_checkout_existing_order(uuid,text)', 'EXECUTE') AS runtime_can_lookup,
+         has_function_privilege('commerce_checkout_executor', 'public.commerce_public_checkout_existing_order(uuid,text)', 'EXECUTE') AS executor_can_lookup,
+         p.prosecdef AS lookup_is_security_definer,
+         r.rolname AS lookup_owner
+       FROM pg_proc p
+       JOIN pg_roles r ON r.oid = p.proowner
+       WHERE p.oid = 'public.commerce_public_checkout_existing_order(uuid,text)'::regprocedure`,
+    );
+    assert.deepEqual(idempotencyLookupSecurity.rows[0], {
+      runtime_can_lookup: false,
+      executor_can_lookup: true,
+      lookup_is_security_definer: true,
+      lookup_owner: "postgres",
+    }, "idempotency lookup must be isolated behind a postgres-owned helper callable only by the checkout executor");
     const policyHashResult = await runtime.query(
       `SELECT encode(public.digest(convert_to(
          btrim(terms_policy) || chr(92) || 'n---' || chr(92) || 'n' ||
