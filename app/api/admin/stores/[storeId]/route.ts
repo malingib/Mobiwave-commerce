@@ -11,7 +11,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ store
   let body: { status?: unknown; planCode?: unknown };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body" }, { status: 400 }); }
   const validStatuses = ["draft", "active", "suspended"];
-  const validPlans = ["free", "growth", "pro", "business"];
+  const validPlans = ["free", "starter", "growth", "professional", "business", "enterprise"];
   if ((body.status !== undefined && (typeof body.status !== "string" || !validStatuses.includes(body.status))) ||
       (body.planCode !== undefined && (typeof body.planCode !== "string" || !validPlans.includes(body.planCode))) ||
       (body.status === undefined && body.planCode === undefined)) {
@@ -23,13 +23,23 @@ export async function PATCH(request: Request, context: { params: Promise<{ store
     await client.query("SELECT set_config('app.admin', 'true', true)");
     const store = await client.query("SELECT id, name, status FROM stores WHERE id=$1 FOR UPDATE", [storeId]);
     if (!store.rowCount) { await client.query("ROLLBACK"); return NextResponse.json({ error: "Store not found" }, { status: 404 }); }
+    if (body.status === "active") {
+      const launch = await client.query("SELECT launch_status FROM store_onboarding WHERE store_id=$1", [storeId]);
+      if (!launch.rowCount || !["auto_approved", "approved"].includes(launch.rows[0].launch_status)) {
+        await client.query("ROLLBACK");
+        return NextResponse.json({ error: "Store must pass launch validation or manual review before activation." }, { status: 409 });
+      }
+    }
     if (body.status !== undefined) {
       await client.query("UPDATE stores SET status=$1, updated_at=now() WHERE id=$2", [body.status, storeId]);
     }
     if (body.planCode !== undefined) {
       await client.query(
-        `INSERT INTO subscriptions (store_id, plan_code, status) VALUES ($1,$2,'active')
-         ON CONFLICT (store_id) DO UPDATE SET plan_code=EXCLUDED.plan_code, status='active', updated_at=now()`,
+        `INSERT INTO subscriptions (store_id, plan_code, status) VALUES ($1,$2,CASE WHEN $2='free' THEN 'active' ELSE 'past_due' END)
+         ON CONFLICT (store_id) DO UPDATE SET
+           plan_code=EXCLUDED.plan_code,
+           status=CASE WHEN EXCLUDED.plan_code='free' THEN 'active' ELSE subscriptions.status END,
+           updated_at=now()`,
         [storeId, body.planCode]
       );
     }

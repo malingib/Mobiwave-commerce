@@ -1,11 +1,8 @@
 "use client";
 
+import StoreSidebar from "../store-sidebar";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import {
-  Check, CheckCheck, Clock3, Instagram, MessageCircle,
-  RefreshCw, Search, Send, Store, UserRound, AlertCircle,
-} from "lucide-react";
+import { Check, CheckCheck, Clock3, Instagram, MessageCircle, RefreshCw, Search, Send, UserRound, AlertCircle } from "lucide-react";
 
 type Conversation = {
   id: string; channel: "whatsapp" | "instagram" | "website" | "email" | "sms";
@@ -276,16 +273,7 @@ export default function InboxClient({ storeId, userId, userName }: { storeId: st
 
   return (
     <main className="dashboard-shell">
-      <aside className="dashboard-sidebar">
-        <Link className="brand" href="/dashboard"><span className="brand-mark"><Store size={18}/></span><span>MobiWave <strong>Commerce</strong></span></Link>
-        <div className="sidebar-label">STORE MANAGEMENT</div>
-        <Link className="sidebar-link" href={"/dashboard/" + storeId + "/products"}>Products</Link>
-        <Link className="sidebar-link" href={"/dashboard/" + storeId + "/orders"}>Orders</Link>
-        <Link className="sidebar-link active" href={"/dashboard/" + storeId + "/inbox"}><MessageCircle size={17}/> Unified inbox</Link>
-        <Link className="sidebar-link" href={"/dashboard/" + storeId + "/integrations/channels"}>Sales channels</Link>
-        <Link className="sidebar-link" href={"/dashboard/" + storeId + "/integrations/mpesa"}>M-Pesa integration</Link>
-        <div className="sidebar-bottom"><div className="user-avatar">{userName.slice(0,1).toUpperCase()}</div><div className="user-details"><b>{userName}</b><small>Store member</small></div></div>
-      </aside>
+      <StoreSidebar storeId={storeId} userName={userName} active="inbox" />
       <section className="dashboard-main">
         <header className="dashboard-topbar">
           <div><span className="eyebrow">CUSTOMER MESSAGING</span><h1>Unified inbox</h1></div>

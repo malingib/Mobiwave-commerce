@@ -1,8 +1,9 @@
 "use client";
 
+import PlatformSidebar from "../platform-sidebar";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, MessageSquare, Save, ShieldCheck, Store, Wallet } from "lucide-react";
+import { ArrowLeft, MessageSquare, Save, Store, Wallet } from "lucide-react";
 
 type StoreBilling = {
   store_id:string; name:string; slug:string;
@@ -51,17 +52,7 @@ export default function SmsBillingClient({email}:{email:string}) {
   const money=(minor:string|number|null,currency="KES")=>new Intl.NumberFormat("en-KE",{style:"currency",currency,maximumFractionDigits:2}).format(Number(minor||0)/100);
 
   return <main className="dashboard-shell">
-    <aside className="dashboard-sidebar">
-      <Link className="brand" href="/"><span className="brand-mark"><Store size={18}/></span><span>MobiWave <strong>Commerce</strong></span></Link>
-      <div className="sidebar-label">PLATFORM</div>
-      <Link className="sidebar-link" href="/admin"><ShieldCheck size={17}/> Superadmin</Link>
-      <Link className="sidebar-link" href="/admin/plans">Subscription plans</Link>
-      <div className="sidebar-link active"><MessageSquare size={17}/> SMS billing</div>
-      <Link className="sidebar-link" href="/admin/domains">Custom domains</Link>
-      <Link className="sidebar-link" href="/admin/reconciliation">Payment reconciliation</Link>
-      <Link className="sidebar-link" href="/dashboard"><ArrowLeft size={17}/> Merchant dashboard</Link>
-      <div className="sidebar-bottom"><div className="user-avatar">A</div><div className="user-details"><b>Platform admin</b><small>{email}</small></div></div>
-    </aside>
+    <PlatformSidebar email={email} active="sms-billing" />
     <section className="dashboard-main">
       <header className="dashboard-topbar"><div><span className="eyebrow">PLATFORM CONTROL</span><h1>SMS billing</h1></div><span className="free-pill">{stores.length} STORES</span></header>
       <div className="dashboard-content">
