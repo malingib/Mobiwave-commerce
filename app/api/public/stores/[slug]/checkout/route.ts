@@ -4,6 +4,7 @@ import { enqueueSms, processQueuedSmsBatch } from "@/lib/message-outbox";
 import { db } from "@/lib/db";
 import { normalizeStoreSlug } from "@/lib/tenant";
 import { clientAddress, consumeRateLimit, rateLimitKey } from "@/lib/rate-limit";
+import { readJsonBodyLimited } from "@/lib/read-json-body";
 
 export const runtime = "nodejs";
 type CartLine = { productId: string; quantity: number };
@@ -22,11 +23,17 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
     customerName?: unknown; customerEmail?: unknown; customerPhone?: unknown; address?: unknown;
     note?: unknown; paymentMethod?: unknown; fulfillmentMethod?: unknown; acceptPolicies?: unknown; items?: unknown;
   };
-  try {
-    const length = Number(request.headers.get("content-length") || 0);
-    if (length > 32_000) return NextResponse.json({ error: "Checkout request is too large." }, { status: 413 });
-    body = await request.json();
-  } catch { return NextResponse.json({ error: "Invalid checkout details" }, { status: 400 }); }
+  const parsedBody = await readJsonBodyLimited(request, 32_000);
+  if (!parsedBody.ok) {
+    return NextResponse.json(
+      { error: parsedBody.reason === "too_large" ? "Checkout request is too large." : "Invalid checkout details" },
+      { status: parsedBody.reason === "too_large" ? 413 : 400 },
+    );
+  }
+  if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
+    return NextResponse.json({ error: "Invalid checkout details" }, { status: 400 });
+  }
+  body = parsedBody.value as typeof body;
 
   const customerName = typeof body.customerName === "string" ? body.customerName.trim() : "";
   const customerPhone = typeof body.customerPhone === "string" ? body.customerPhone.trim() : "";
