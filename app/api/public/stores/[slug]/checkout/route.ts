@@ -36,11 +36,16 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
   }
   body = parsedBody.value as typeof body;
 
+  if ((body.customerEmail != null && typeof body.customerEmail !== "string") ||
+      (body.address != null && typeof body.address !== "string") ||
+      (body.note != null && typeof body.note !== "string")) {
+    return NextResponse.json({ error: "Email, address and order note must be text values." }, { status: 400 });
+  }
   const customerName = typeof body.customerName === "string" ? body.customerName.trim() : "";
   const customerPhone = typeof body.customerPhone === "string" ? body.customerPhone.trim() : "";
-  const customerEmail = typeof body.customerEmail === "string" ? body.customerEmail.trim().toLowerCase() : body.customerEmail == null ? null : "";
+  const customerEmail = typeof body.customerEmail === "string" ? body.customerEmail.trim().toLowerCase() : null;
   const address = typeof body.address === "string" ? body.address.trim() : "";
-  const note = typeof body.note === "string" ? body.note.trim() : body.note == null ? null : "";
+  const note = typeof body.note === "string" ? body.note.trim() : null;
   const fulfillmentMethod = body.fulfillmentMethod === "pickup" ? "pickup" : body.fulfillmentMethod === "delivery" ? "delivery" : "";
   const paymentMethod = body.paymentMethod === "manual" ? "manual" : body.paymentMethod === "cash_on_delivery" ? "cash_on_delivery" : "";
   if (!fulfillmentMethod || !paymentMethod) return NextResponse.json({ error: "Choose an available fulfilment and payment method." }, { status: 400 });
