@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { normalizeStoreSlug } from "@/lib/tenant";
 import { clientAddress, consumeRateLimit, rateLimitKey } from "@/lib/rate-limit";
 import { readJsonBodyLimited } from "@/lib/read-json-body";
+import { validateCheckoutContact } from "@/lib/checkout-input";
 
 export const runtime = "nodejs";
 type CartLine = { productId: string; quantity: number };
@@ -37,17 +38,17 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
 
   const customerName = typeof body.customerName === "string" ? body.customerName.trim() : "";
   const customerPhone = typeof body.customerPhone === "string" ? body.customerPhone.trim() : "";
-  const customerEmail = typeof body.customerEmail === "string" ? body.customerEmail.trim().toLowerCase() : null;
+  const customerEmail = typeof body.customerEmail === "string" ? body.customerEmail.trim().toLowerCase() : body.customerEmail == null ? null : "";
   const address = typeof body.address === "string" ? body.address.trim() : "";
-  const note = typeof body.note === "string" ? body.note.trim().slice(0, 1000) : null;
+  const note = typeof body.note === "string" ? body.note.trim() : body.note == null ? null : "";
   const fulfillmentMethod = body.fulfillmentMethod === "pickup" ? "pickup" : body.fulfillmentMethod === "delivery" ? "delivery" : "";
   const paymentMethod = body.paymentMethod === "manual" ? "manual" : body.paymentMethod === "cash_on_delivery" ? "cash_on_delivery" : "";
   if (!fulfillmentMethod || !paymentMethod) return NextResponse.json({ error: "Choose an available fulfilment and payment method." }, { status: 400 });
   if (body.acceptPolicies !== true) return NextResponse.json({ error: "Please review and accept the store policies before placing your order." }, { status: 400 });
   const items = Array.isArray(body.items) ? body.items as CartLine[] : [];
-  if (customerName.length < 2 || customerName.length > 160 || customerPhone.length < 7 || customerPhone.length > 40 ||
-      (fulfillmentMethod === "delivery" && (address.length < 5 || address.length > 1000)) ||
-      (fulfillmentMethod === "pickup" && address.length > 1000) || items.length < 1 || items.length > 50) {
+  const contactError = validateCheckoutContact({ customerName, customerPhone, customerEmail, address, note });
+  if (contactError) return NextResponse.json({ error: contactError }, { status: 400 });
+  if ((fulfillmentMethod === "delivery" && address.length < 5) || items.length < 1 || items.length > 50) {
     return NextResponse.json({ error: "Enter your name, phone, fulfilment details and at least one item." }, { status: 400 });
   }
 
