@@ -31,8 +31,8 @@ describe("public checkout contact validation", () => {
 
   it("rejects overlong notes and control characters instead of silently truncating", () => {
     expect(validateCheckoutContact({ ...valid, note: "x".repeat(1001) })).not.toBeNull();
-    expect(validateCheckoutContact({ ...valid, note: "hello\\nworld" })).not.toBeNull();
-    expect(validateCheckoutContact({ ...valid, customerName: "Amina\\u0000Otieno" })).not.toBeNull();
+    expect(validateCheckoutContact({ ...valid, note: "hello\nworld" })).not.toBeNull();
+    expect(validateCheckoutContact({ ...valid, customerName: "Amina\u0000Otieno" })).not.toBeNull();
   });
 
   it("rejects overlong addresses", () => {
