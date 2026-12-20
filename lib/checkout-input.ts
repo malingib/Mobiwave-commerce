@@ -12,7 +12,7 @@ export function validateCheckoutContact(input: CheckoutContact): string | null {
   if (input.customerName.length < 2 || input.customerName.length > 160 || CONTROL_CHARACTERS.test(input.customerName)) {
     return "Enter a valid customer name.";
   }
-  if (input.customerPhone.length < 7 || input.customerPhone.length > 40 || !/^[+0-9().\s-]+$/.test(input.customerPhone) || !/[0-9]{7}/.test(input.customerPhone)) {
+  if (input.customerPhone.length < 7 || input.customerPhone.length > 40 || !/^[+0-9().\s-]+$/.test(input.customerPhone) || input.customerPhone.replace(/\D/g, "").length < 7) {
     return "Enter a valid customer phone number.";
   }
   if (input.customerEmail !== null) {
