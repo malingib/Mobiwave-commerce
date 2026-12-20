@@ -25,17 +25,19 @@ test("rejects a declared body larger than the limit before reading it", async ()
 });
 
 test("rejects streamed bodies larger than the limit without Content-Length", async () => {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"payload":"'));
+      controller.enqueue(new Uint8Array(140).fill(97));
+      controller.enqueue(new TextEncoder().encode('"}'));
+      controller.close();
+    },
+  });
   const request = new Request("https://example.test/checkout", {
     method: "POST",
-    body: new ReadableStream({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode('{"payload":"'));
-        controller.enqueue(new Uint8Array(140).fill(97));
-        controller.enqueue(new TextEncoder().encode('"}'));
-        controller.close();
-      },
-    }),
-  });
+    body: stream,
+    duplex: "half",
+  } as RequestInit & { duplex: "half" });
 
   assert.deepEqual(await readJsonBodyLimited(request, 128), { ok: false, reason: "too_large" });
 });
