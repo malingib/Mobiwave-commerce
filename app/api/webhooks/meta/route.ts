@@ -4,9 +4,12 @@ import { db } from "@/lib/db";
 import { normalizeMetaWebhook } from "@/lib/channels/meta-adapter";
 import { verifyMetaWebhookSignature } from "@/lib/channels/meta-signature";
 import { getPlatformProviderConfig } from "@/lib/platform-provider-config";
+import { readTextBodyLimited } from "@/lib/read-text-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const MAX_WEBHOOK_BYTES = 1_048_576;
 
 function constantTimeMatch(expected: string, supplied: string) {
   const a = Buffer.from(expected);
@@ -35,10 +38,14 @@ export async function POST(request: Request) {
   const appSecret = meta?.appSecret || process.env.META_APP_SECRET || "";
   if (!appSecret) return NextResponse.json({ error: "Webhook is not configured" }, { status: 503 });
 
-  const contentLength = Number(request.headers.get("content-length") || 0);
-  if (contentLength > 1_048_576) return NextResponse.json({ error: "Payload too large" }, { status: 413 });
-  const rawBody = await request.text();
-  if (Buffer.byteLength(rawBody, "utf8") > 1_048_576) return NextResponse.json({ error: "Payload too large" }, { status: 413 });
+  const body = await readTextBodyLimited(request, MAX_WEBHOOK_BYTES);
+  if (!body.ok) {
+    return NextResponse.json(
+      { error: body.reason === "too_large" ? "Payload too large" : "Invalid request body" },
+      { status: body.reason === "too_large" ? 413 : 400 },
+    );
+  }
+  const rawBody = body.value;
   if (!verifyMetaWebhookSignature(rawBody, request.headers.get("x-hub-signature-256"), appSecret)) {
     return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
   }
