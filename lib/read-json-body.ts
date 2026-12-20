@@ -16,7 +16,7 @@ export async function readJsonBodyLimited<T = unknown>(
 
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
-    if (!/^\\d+$/.test(declaredLength)) return { ok: false, reason: "invalid_json" };
+    if (!/^\d+$/.test(declaredLength)) return { ok: false, reason: "invalid_json" };
     if (Number(declaredLength) > maxBytes) return { ok: false, reason: "too_large" };
   }
 
