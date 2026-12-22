@@ -3,7 +3,7 @@ export type MediaScanStatus = "available" | "rejected" | "quarantined";
 
 async function readScannerJson(response: Response, maxBytes = 16 * 1024): Promise<Record<string, unknown>> {
   const declared = response.headers.get("content-length");
-  if (declared && /^\\d+$/.test(declared) && Number(declared) > maxBytes) {
+  if (declared && /^\d+$/.test(declared) && Number(declared) > maxBytes) {
     await response.body?.cancel();
     throw new Error("Media scanner response exceeds its permitted size");
   }
