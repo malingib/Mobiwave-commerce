@@ -55,6 +55,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
   }
   const events = normalizeMetaWebhook(payload);
+  if (events.length > 500) {
+    return NextResponse.json({ error: "Too many webhook events" }, { status: 413 });
+  }
   if (!events.length) return NextResponse.json({ accepted: 0, ignored: true });
 
   const client = await db.connect();

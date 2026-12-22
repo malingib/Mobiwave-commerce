@@ -3,7 +3,7 @@ import type { NormalizedProviderEvent } from "@/lib/channels/types";
 
 type JsonObject = Record<string, unknown>;
 
-const MAX_NORMALIZED_EVENTS = 500;
+const MAX_NORMALIZED_EVENTS = 501;
 
 function isObject(value: unknown): value is JsonObject {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);

@@ -62,6 +62,6 @@ describe("Meta webhook normalization", () => {
         })),
       }],
     });
-    expect(events).toHaveLength(500);
+    expect(events).toHaveLength(501);
   });
 });
