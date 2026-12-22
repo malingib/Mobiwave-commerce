@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getSuperAdmin } from "@/lib/admin";
 import { matchesKenyanPhone } from "@/lib/mpesa-utils";
 import { creditStoreWalletFromMpesa } from "@/lib/wallet";
+import { readJsonBodyLimited } from "@/lib/read-json-body";
 
 export const runtime = "nodejs";
 
@@ -48,11 +49,18 @@ export async function GET() {
 export async function POST(request: Request) {
   const user = await getSuperAdmin();
   if (!user) return NextResponse.json({ error: "Superadmin access required" }, { status: 403 });
-  let body: {
+  const parsed = await readJsonBodyLimited<unknown>(request, 8 * 1024);
+  if (!parsed.ok) return NextResponse.json(
+    {error: parsed.reason === "too_large" ? "Request body too large" : "Invalid request body"},
+    {status: parsed.reason === "too_large" ? 413 : 400},
+  );
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+    return NextResponse.json({error:"Invalid request body"},{status:400});
+  }
+  const body = parsed.value as {
     attemptType?: unknown; attemptId?: unknown; action?: unknown;
     providerReference?: unknown; verifiedAmountMinor?: unknown; verifiedPhone?: unknown; reason?: unknown;
   };
-  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body" }, { status: 400 }); }
   if ((body.attemptType !== "order" && body.attemptType !== "subscription" && body.attemptType !== "wallet_topup")
     || typeof body.attemptId !== "string"
     || (body.action !== "mark_paid" && body.action !== "mark_failed")

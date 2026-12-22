@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { matchesKenyanPhone } from "@/lib/mpesa-utils";
 import { enqueueSms, processQueuedSmsBatch } from "@/lib/message-outbox";
 import { creditStoreWalletFromMpesa } from "@/lib/wallet";
+import { readJsonBodyLimited } from "@/lib/read-json-body";
 
 type CallbackData = {
   ResultCode: number;
@@ -224,8 +225,15 @@ export async function POST(request: Request) {
   if (!expectedToken || !secureTokenMatch(expectedToken, new URL(request.url).searchParams.get("token"))) {
     return NextResponse.json({ ResultCode: 1, ResultDesc: "Unauthorized callback" }, { status: 401 });
   }
-  let body: { Body?: { stkCallback?: { CheckoutRequestID?: string; ResultCode?: number; ResultDesc?: string; CallbackMetadata?: { Item?: Array<{ Name?: string; Value?: string | number }> } } } };
-  try { body = await request.json(); } catch { return NextResponse.json({ ResultCode: 1, ResultDesc: "Invalid callback body" }, { status: 400 }); }
+  const parsed = await readJsonBodyLimited<unknown>(request, 32 * 1024);
+  if (!parsed.ok) return NextResponse.json(
+    { ResultCode: 1, ResultDesc: parsed.reason === "too_large" ? "Callback body too large" : "Invalid callback body" },
+    { status: parsed.reason === "too_large" ? 413 : 400 },
+  );
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+    return NextResponse.json({ ResultCode: 1, ResultDesc: "Invalid callback body" }, { status: 400 });
+  }
+  const body = parsed.value as { Body?: { stkCallback?: { CheckoutRequestID?: string; ResultCode?: number; ResultDesc?: string; CallbackMetadata?: { Item?: Array<{ Name?: string; Value?: string | number }> } } } };
   const callbackData = body.Body?.stkCallback;
   const checkoutRequestId = callbackData?.CheckoutRequestID;
   const resultCode = callbackData?.ResultCode;
