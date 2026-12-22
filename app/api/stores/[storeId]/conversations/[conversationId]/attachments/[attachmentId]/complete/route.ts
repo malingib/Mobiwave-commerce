@@ -108,7 +108,12 @@ export async function POST(_request: Request, context: Context) {
 
   const validation = validateMediaUpload({ bytes, declaredMimeType: attachment.mime_type, fileName: attachment.file_name });
   if (!validation.ok) {
-    await updateClaimedAttachment(user.id, storeId, attachmentId, claimToken, { status: "rejected", sha256: null, mimeType: null }).catch(() => undefined);
+    try {
+      await updateClaimedAttachment(user.id, storeId, attachmentId, claimToken, { status: "rejected", sha256: null, mimeType: null });
+    } catch {
+      await releaseScanClaim(user.id, storeId, attachmentId, claimToken, "quarantined").catch(() => undefined);
+      return NextResponse.json({ error: "Could not save the media validation result. Retry verification." }, { status: 503 });
+    }
     await deletePrivateObject(attachment.storage_key).catch(() => undefined);
     return NextResponse.json({ error: validation.error }, { status: 422 });
   }
@@ -142,7 +147,8 @@ export async function POST(_request: Request, context: Context) {
         storageKey: finalKey,
       });
     } catch {
-      await deletePrivateObject(finalKey).catch(() => undefined);
+      // Do not delete the promoted key here: a newer fenced claim may already be
+      // copying the same immutable staging object to this deterministic key.
       await releaseScanClaim(user.id, storeId, attachmentId, claimToken, "quarantined").catch(() => undefined);
       return NextResponse.json({ error: "Could not finalize attachment metadata. Retry verification." }, { status: 503 });
     }
