@@ -32,7 +32,13 @@ async function signedRequest(input: {
   const config = await credentials();
   const headers = createS3AuthorizationHeaders({ ...config, ...input });
   const url = config.endpoint + "/" + config.bucket + "/" + input.key.split("/").map(encodeURIComponent).join("/");
-  return fetch(url, { method: input.method, headers, cache: "no-store", redirect: "error" });
+  return fetch(url, {
+    method: input.method,
+    headers,
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(30_000),
+  });
 }
 
 export async function createPrivateUploadUrl(input: { key: string; contentType: string }) {
@@ -49,13 +55,42 @@ export async function createPrivateUploadUrl(input: { key: string; contentType: 
 export async function getPrivateObjectSize(key: string) {
   const response = await signedRequest({ key, method: "HEAD" });
   if (!response.ok) throw new Error("R2 object metadata request failed: " + response.status);
-  return Number(response.headers.get("content-length") || 0);
+  const value = response.headers.get("content-length");
+  if (!value || !/^\d+$/.test(value)) throw new Error("R2 object returned invalid content length");
+  const size = Number(value);
+  if (!Number.isSafeInteger(size)) throw new Error("R2 object size is invalid");
+  return size;
 }
 
-export async function readPrivateObject(key: string) {
+/** Reads an object with a hard streamed-byte ceiling; HEAD metadata is never trusted as the only limit. */
+export async function readPrivateObject(key: string, maxBytes: number) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error("A valid maximum object size is required");
   const response = await signedRequest({ key, method: "GET" });
   if (!response.ok) throw new Error("R2 object read failed: " + response.status);
-  return Buffer.from(await response.arrayBuffer());
+  const declared = response.headers.get("content-length");
+  if (declared && /^\d+$/.test(declared) && Number(declared) > maxBytes) {
+    await response.body?.cancel();
+    throw new Error("R2 object exceeds its permitted size");
+  }
+  if (!response.body) throw new Error("R2 object response has no body");
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("R2 object exceeds its permitted size");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
 }
 
 export async function copyPrivateObject(input: { sourceKey: string; destinationKey: string }) {
@@ -93,8 +128,7 @@ export async function createPrivateDownloadUrl(input: { key: string; contentType
   });
 }
 
-
-/** Verifies R2 write, metadata, read and delete access using an isolated disposable key. */
+/** Verifies R2 write, metadata, bounded read and delete access using an isolated disposable key. */
 export async function verifyPrivateStorageAccess() {
   const key = `health-checks/${randomUUID()}.txt`;
   const bytes = Buffer.from("MobiWave private media storage health check", "utf8");
@@ -113,7 +147,7 @@ export async function verifyPrivateStorageAccess() {
     uploaded = true;
     const size = await getPrivateObjectSize(key);
     if (size !== bytes.length) throw new Error("r2_size_mismatch");
-    const stored = await readPrivateObject(key);
+    const stored = await readPrivateObject(key, bytes.length);
     if (!stored.equals(bytes)) throw new Error("r2_readback_mismatch");
     return { status: "verified" as const, bytes: size };
   } finally {

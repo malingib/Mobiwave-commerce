@@ -49,4 +49,19 @@ describe("Meta webhook normalization", () => {
     const payload = { object: "instagram", entry: [{ id: "ig-1", changes: [{ field: "comments", value: { id: "c-1" } }] }] };
     expect(normalizeMetaWebhook(payload)[0].providerEventId).toBe(normalizeMetaWebhook(payload)[0].providerEventId);
   });
+
+  it("caps normalized events from a single webhook payload", () => {
+    const events = normalizeMetaWebhook({
+      object: "instagram",
+      entry: [{
+        id: "ig-business-1",
+        messaging: Array.from({ length: 700 }, (_, index) => ({
+          sender: { id: "customer-" + index },
+          timestamp: 1794912000000 + index,
+          message: { mid: "ig-mid-" + index, text: "Hi" },
+        })),
+      }],
+    });
+    expect(events).toHaveLength(501);
+  });
 });

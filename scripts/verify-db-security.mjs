@@ -41,6 +41,13 @@ const migrationPaths = [
   "db/migrations/0028-commerce-plan-tiers.sql",
   "db/migrations/0029-subscription-dunning.sql",
   "db/migrations/0030-email-usage-ledger.sql",
+  "db/migrations/0031-store-launch-domain-lifecycle.sql",
+  "db/migrations/0032-complete-store-launch-readiness.sql",
+  "db/migrations/0033-public-checkout-rls-predicate.sql",
+  "db/migrations/0034-public-checkout-order-validation.sql",
+  "db/migrations/0035-public-checkout-order-rpc.sql",
+  "db/migrations/0036-public-checkout-idempotency-lookup.sql",
+  "db/migrations/0037-isolate-checkout-from-member-order-policy.sql",
 ];
 
 const appUrl = new URL(databaseUrl);
@@ -163,6 +170,23 @@ try {
     [storeA, userA, storeB, userB],
   );
   await owner.query(
+    "INSERT INTO store_onboarding (store_id,business_category,business_description) VALUES ($1,'general_retail','Tenant A business description'),($2,'fashion','Tenant B business description')",
+    [storeA, storeB],
+  );
+  await owner.query(
+    `UPDATE store_onboarding SET launch_status='auto_approved',
+       fulfillment_mode='both',
+       delivery_instructions='Delivery across Kilifi and Mombasa within two working days.',
+       pickup_instructions='Collect from the Kilifi Town shop during normal business hours.',
+       payment_methods=ARRAY['cash_on_delivery','manual']::text[],
+       payment_instructions='Pay to the store Till 123456 and share the confirmation.',
+       terms_policy='Orders are confirmed by the store before fulfilment and prices are in KES.',
+       privacy_policy='Customer contact and order details are used only to process and support purchases.',
+       returns_policy='Contact the store within seven days for eligible returns and refunds.'
+     WHERE store_id=$1`,
+    [storeA],
+  );
+  await owner.query(
     "INSERT INTO products (id,store_id,name,slug,price_minor,status) VALUES ($1,$2,'Product A','product-a',100,'active'),($3,$4,'Product B','product-b',200,'active')",
     [productA, storeA, productB, storeB],
   );
@@ -250,7 +274,7 @@ try {
     "wallet reservation identity must be immutable",
   );
   await owner.query(
-    "INSERT INTO store_domains (store_id,hostname) VALUES ($1,'tenant-a.example.test'),($2,'tenant-b.example.test')",
+    "INSERT INTO store_domains (store_id,hostname,verification_token_hash) VALUES ($1,'tenant-a.example.test',encode(digest('tenant-a-token','sha256'),'hex')),($2,'tenant-b.example.test',encode(digest('tenant-b-token','sha256'),'hex'))",
     [storeA, storeB],
   );
   await owner.query(
@@ -342,6 +366,15 @@ try {
     assert.deepEqual(identity.rows[0], { role: "commerce_runtime_app", bypassrls: false });
     await runtime.query("SELECT set_config('app.user_id',$1,true)", [userA]);
 
+    // The public storefront role can read only the active, launch-approved
+    // customer-facing onboarding profile, never draft or pending-review data.
+    await runtime.query("SELECT set_config('app.user_id','',true)");
+    await runtime.query("SELECT set_config('app.checkout','true',true)");
+    const publicOnboarding = await runtime.query("SELECT store_id FROM store_onboarding ORDER BY store_id");
+    assert.deepEqual(publicOnboarding.rows.map(row => row.store_id), [storeA],
+      "public checkout must see only active launch-approved store policies");
+    await runtime.query("SELECT set_config('app.user_id',$1,true)", [userA]);
+
     const tenantTables = [
       "stores",
       "products",
@@ -357,6 +390,7 @@ try {
       "store_sms_usage",
       "wallet_topup_attempts",
       "store_domains",
+      "store_onboarding",
       "audit_events",
       "channel_connections",
       "channel_identities",
@@ -526,6 +560,202 @@ try {
       [storeB],
     );
     assert.equal(crossTenantUpdate.rowCount, 0, "user A must not update tenant B orders");
+
+    await runtime.query("SELECT set_config('app.user_id','',true)");
+    await runtime.query("SELECT set_config('app.checkout','true',true)");
+    assert.equal(
+      (await runtime.query("SELECT has_table_privilege(current_user,'public.orders','INSERT') AS can_insert")).rows[0].can_insert,
+      false,
+      "runtime callers must not create orders through unrestricted direct INSERT",
+    );
+    assert.equal(
+      (await runtime.query("SELECT has_function_privilege(current_user,'public.commerce_create_public_checkout_order(uuid,text,text,text,jsonb,payment_method,bigint,text,text,text,text,text)','EXECUTE') AS can_checkout")).rows[0].can_checkout,
+      true,
+      "runtime callers must execute the scoped public checkout function",
+    );
+
+    // The RPC itself rejects calls outside checkout context and rejects stale
+    // or forged policy acceptance hashes.
+    await runtime.query("SELECT set_config('app.checkout','false',true)");
+    await runtime.query("SAVEPOINT before_checkout_without_policy_acceptance");
+    await assert.rejects(
+      runtime.query(
+        "SELECT * FROM public.commerce_create_public_checkout_order($1,'Customer',NULL,'254700000003','{}'::jsonb,'cash_on_delivery',100,NULL,'test-idempotency-0001',repeat('b',64),'pickup',repeat('a',64))",
+        [storeA],
+      ),
+      /public_checkout_context_required/i,
+      "public checkout RPC must require an explicit checkout context",
+    );
+    await runtime.query("ROLLBACK TO SAVEPOINT before_checkout_without_policy_acceptance");
+    await runtime.query("RELEASE SAVEPOINT before_checkout_without_policy_acceptance");
+    await runtime.query("SELECT set_config('app.checkout','true',true)");
+
+    const checkoutEligibility = await runtime.query(
+      `SELECT
+         (SELECT status FROM stores WHERE id=$1) AS store_status,
+         (SELECT launch_status FROM store_onboarding WHERE store_id=$1) AS launch_status,
+         current_setting('app.user_id',true) AS user_id,
+         current_setting('app.checkout',true) AS checkout_context,
+         commerce_public_checkout_store_eligible($1) AS checkout_eligible,
+         has_function_privilege(current_user, 'public.commerce_public_checkout_store_eligible(uuid)', 'EXECUTE') AS checkout_function_executable`,
+      [storeA],
+    );
+    assert.deepEqual(checkoutEligibility.rows[0], {
+      store_status: "active", launch_status: "auto_approved", user_id: "", checkout_context: "true",
+      checkout_eligible: true, checkout_function_executable: true,
+    }, "public checkout context must see an active approved store");
+    const checkoutPredicateDiagnostics = await runtime.query(`
+      SELECT
+        current_setting('app.checkout',true)='true' AS context_ok,
+        'pending'::order_status='pending' AS status_ok,
+        'unpaid'::payment_status='unpaid' AS payment_status_ok,
+        'cash_on_delivery'::payment_method IN ('cash_on_delivery','manual') AS payment_method_ok,
+        'pickup' IN ('delivery','pickup') AS fulfillment_ok,
+        now() IS NOT NULL AS accepted_at_ok,
+        repeat('a',64) ~ '^[a-f0-9]{64}$' AS policy_hash_ok,
+        commerce_public_checkout_order_allowed(
+          $1, 'pending'::order_status, 'unpaid'::payment_status,
+          'cash_on_delivery'::payment_method, 'pickup', now(), repeat('a',64)
+        ) AS complete_allowed,
+        (
+          SELECT r.rolname
+          FROM pg_proc p
+          JOIN pg_roles r ON r.oid = p.proowner
+          WHERE p.oid = 'public.commerce_public_checkout_order_allowed(uuid,order_status,payment_status,payment_method,text,timestamp with time zone,text)'::regprocedure
+        ) AS validation_function_owner,
+        (
+          SELECT p.prosecdef
+          FROM pg_proc p
+          WHERE p.oid = 'public.commerce_public_checkout_order_allowed(uuid,order_status,payment_status,payment_method,text,timestamp with time zone,text)'::regprocedure
+        ) AS validation_function_security_definer
+    `, [storeA]);
+    assert.equal(checkoutPredicateDiagnostics.rows[0].complete_allowed, true,
+      "complete public checkout validation must accept the valid test order");
+    assert.equal(checkoutPredicateDiagnostics.rows[0].validation_function_security_definer, true,
+      "checkout validation must execute as SECURITY DEFINER");
+    const checkoutExecutor = await owner.query(
+      "SELECT rolcanlogin, rolbypassrls FROM pg_roles WHERE rolname='commerce_checkout_executor'",
+    );
+    assert.deepEqual(checkoutExecutor.rows[0], { rolcanlogin: false, rolbypassrls: false },
+      "checkout executor must be a non-login role that does not bypass RLS");
+
+    const orderMemberPolicyRoles = await owner.query(
+      `SELECT
+         string_agg(r.rolname, ',' ORDER BY r.rolname) AS roles,
+         pg_has_role('commerce_runtime_app', 'commerce_runtime', 'MEMBER') AS runtime_inherits_member_policy,
+         pg_has_role('commerce_checkout_executor', 'commerce_runtime', 'MEMBER') AS checkout_inherits_member_policy,
+         has_table_privilege('commerce_checkout_executor', 'public.store_memberships', 'SELECT') AS checkout_reads_memberships
+       FROM pg_policy p
+       CROSS JOIN LATERAL unnest(p.polroles) AS policy_role_oid
+       JOIN pg_roles r ON r.oid = policy_role_oid
+       WHERE p.polrelid = 'public.orders'::regclass
+         AND p.polname = 'orders_member_access'`,
+    );
+    assert.deepEqual(orderMemberPolicyRoles.rows[0], {
+      roles: "commerce_runtime",
+      runtime_inherits_member_policy: true,
+      checkout_inherits_member_policy: false,
+      checkout_reads_memberships: false,
+    }, "member order policy must be limited to the normal runtime role and excluded from the isolated checkout executor");
+    const checkoutFunctionOwner = await runtime.query(
+      `SELECT r.rolname, r.rolcanlogin, r.rolbypassrls, p.prosecdef
+         FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner
+        WHERE p.oid='public.commerce_create_public_checkout_order(uuid,text,text,text,jsonb,payment_method,bigint,text,text,text,text,text)'::regprocedure`,
+    );
+    assert.deepEqual(checkoutFunctionOwner.rows[0], {
+      rolname: "commerce_checkout_executor", rolcanlogin: false, rolbypassrls: false, prosecdef: true,
+    }, "checkout RPC must run as the dedicated non-login RLS executor");
+
+    const idempotencyLookupSecurity = await runtime.query(
+      `SELECT
+         has_function_privilege(current_user, 'public.commerce_public_checkout_existing_order(uuid,text)', 'EXECUTE') AS runtime_can_lookup,
+         has_function_privilege('commerce_checkout_executor', 'public.commerce_public_checkout_existing_order(uuid,text)', 'EXECUTE') AS executor_can_lookup,
+         p.prosecdef AS lookup_is_security_definer,
+         r.rolname AS lookup_owner
+       FROM pg_proc p
+       JOIN pg_roles r ON r.oid = p.proowner
+       WHERE p.oid = 'public.commerce_public_checkout_existing_order(uuid,text)'::regprocedure`,
+    );
+    assert.deepEqual(idempotencyLookupSecurity.rows[0], {
+      runtime_can_lookup: false,
+      executor_can_lookup: true,
+      lookup_is_security_definer: true,
+      lookup_owner: "postgres",
+    }, "idempotency lookup must be isolated behind a postgres-owned helper callable only by the checkout executor");
+    const policyHashResult = await runtime.query(
+      `SELECT encode(public.digest(convert_to(
+         btrim(terms_policy) || chr(92) || 'n---' || chr(92) || 'n' ||
+         btrim(privacy_policy) || chr(92) || 'n---' || chr(92) || 'n' || btrim(returns_policy),
+         'UTF8'), 'sha256'), 'hex') AS policy_hash
+       FROM store_onboarding WHERE store_id=$1`,
+      [storeA],
+    );
+    const currentPolicyHash = policyHashResult.rows[0].policy_hash;
+    await runtime.query("SAVEPOINT before_accepted_checkout");
+    const acceptedCheckout = await runtime.query(
+      `SELECT * FROM public.commerce_create_public_checkout_order(
+        $1, 'Customer', NULL, '254700000003', '{"fulfillmentMethod":"pickup"}'::jsonb,
+        'cash_on_delivery'::payment_method, 100, NULL, 'test-idempotency-0002',
+        repeat('b',64), 'pickup', $2
+      )`,
+      [storeA, currentPolicyHash],
+    );
+    assert.equal(acceptedCheckout.rowCount, 1, "public checkout RPC must create and return one policy-accepted order");
+    assert.equal(acceptedCheckout.rows[0].total_minor, "100", "checkout RPC must return the server-calculated order total");
+    assert.equal(acceptedCheckout.rows[0].idempotent_replay, false, "first checkout attempt must be marked as new");
+    const replayedCheckout = await runtime.query(
+      `SELECT * FROM public.commerce_create_public_checkout_order(
+        $1, 'Customer', NULL, '254700000003', '{"fulfillmentMethod":"pickup"}'::jsonb,
+        'cash_on_delivery'::payment_method, 100, NULL, 'test-idempotency-0002',
+        repeat('b',64), 'pickup', $2
+      )`,
+      [storeA, currentPolicyHash],
+    );
+    assert.equal(replayedCheckout.rows[0].id, acceptedCheckout.rows[0].id,
+      "same idempotency key and fingerprint must return the original order");
+    assert.equal(replayedCheckout.rows[0].idempotent_replay, true,
+      "repeated checkout must be identified as an idempotent replay");
+    await assert.rejects(
+      runtime.query(
+        `SELECT * FROM public.commerce_create_public_checkout_order(
+          $1, 'Customer', NULL, '254700000003', '{"fulfillmentMethod":"pickup"}'::jsonb,
+          'cash_on_delivery'::payment_method, 100, NULL, 'test-idempotency-0002',
+          repeat('d',64), 'pickup', $2
+        )`,
+        [storeA, currentPolicyHash],
+      ),
+      /public_checkout_idempotency_conflict/i,
+      "reusing an idempotency key for different order data must be rejected",
+    );
+    await runtime.query("ROLLBACK TO SAVEPOINT before_accepted_checkout");
+    await runtime.query("RELEASE SAVEPOINT before_accepted_checkout");
+
+    await runtime.query("SAVEPOINT before_stale_checkout_policy");
+    await assert.rejects(
+      runtime.query(
+        `SELECT * FROM public.commerce_create_public_checkout_order(
+          $1, 'Customer', NULL, '254700000003', '{"fulfillmentMethod":"pickup"}'::jsonb,
+          'cash_on_delivery'::payment_method, 100, NULL, 'test-idempotency-0003',
+          repeat('c',64), 'pickup', repeat('a',64)
+        )`,
+        [storeA],
+      ),
+      /public_checkout_policy_or_options_changed/i,
+      "checkout RPC must reject stale or forged policy hashes",
+    );
+    await runtime.query("ROLLBACK TO SAVEPOINT before_stale_checkout_policy");
+    await runtime.query("RELEASE SAVEPOINT before_stale_checkout_policy");
+    await runtime.query("SELECT set_config('app.user_id',$1,true)", [userA]);
+    const ownOnboardingUpdate = await runtime.query(
+      "UPDATE store_onboarding SET business_description='Tenant A verified update', terms_policy='Tenant A terms policy update for RLS test.' WHERE store_id=$1",
+      [storeA],
+    );
+    assert.equal(ownOnboardingUpdate.rowCount, 1, "store owner A must update its own onboarding record");
+    const crossTenantOnboardingUpdate = await runtime.query(
+      "UPDATE store_onboarding SET business_description='unauthorized', terms_policy='unauthorized' WHERE store_id=$1",
+      [storeB],
+    );
+    assert.equal(crossTenantOnboardingUpdate.rowCount, 0, "store owner A must not update tenant B onboarding");
 
     const crossTenantAttachmentUpdate = await runtime.query(
       "UPDATE conversation_attachments SET scan_status='available' WHERE store_id=$1",

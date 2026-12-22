@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getRequestUser } from "@/lib/request-user";
 import { decryptCredential } from "@/lib/mpesa-config";
 import { formatDarajaTimestamp, normalizeKenyanPhone } from "@/lib/mpesa-utils";
+import { readJsonBodyLimited } from "@/lib/read-json-body";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ storeId: string }> };
@@ -16,8 +17,15 @@ export async function POST(request: Request, context: Context) {
   if(idempotencyKey.length<16||idempotencyKey.length>128||!/^[A-Za-z0-9._:-]+$/.test(idempotencyKey)) {
     return NextResponse.json({error:"A valid Idempotency-Key header is required."},{status:400});
   }
-  let body:{amountMinor?:unknown;phone?:unknown};
-  try{body=await request.json();}catch{return NextResponse.json({error:"Invalid request body"},{status:400});}
+  const parsed = await readJsonBodyLimited<unknown>(request, 8 * 1024);
+  if (!parsed.ok) return NextResponse.json(
+    {error: parsed.reason === "too_large" ? "Request body too large" : "Invalid request body"},
+    {status: parsed.reason === "too_large" ? 413 : 400},
+  );
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+    return NextResponse.json({error:"Invalid request body"},{status:400});
+  }
+  const body = parsed.value as {amountMinor?:unknown;phone?:unknown};
   const amountMinor=Number(body.amountMinor);
   if(!Number.isSafeInteger(amountMinor)||amountMinor<100||amountMinor%100!==0||typeof body.phone!=="string") {
     return NextResponse.json({error:"Enter a top-up amount of at least KES 1 in whole shillings and a valid M-Pesa phone number."},{status:400});

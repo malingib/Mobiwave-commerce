@@ -1,6 +1,43 @@
 import { getPlatformProviderConfig } from "@/lib/platform-provider-config";
 export type MediaScanStatus = "available" | "rejected" | "quarantined";
 
+async function readScannerJson(response: Response, maxBytes = 16 * 1024): Promise<Record<string, unknown>> {
+  const declared = response.headers.get("content-length");
+  if (declared && /^\d+$/.test(declared) && Number(declared) > maxBytes) {
+    await response.body?.cancel();
+    throw new Error("Media scanner response exceeds its permitted size");
+  }
+  if (!response.body) throw new Error("Media scanner response has no body");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("Media scanner response exceeds its permitted size");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Media scanner returned an invalid response");
+  }
+  return parsed as Record<string, unknown>;
+}
+
 export async function scanMediaObject(input: {
   bytes: Uint8Array;
   mimeType: string;
@@ -32,7 +69,7 @@ export async function scanMediaObject(input: {
         signal: timeout,
       });
       if (!response.ok) return "quarantined";
-      const result = await response.json() as { CleanResult?: unknown };
+      const result = await readScannerJson(response);
       if (result.CleanResult === true) return "available";
       if (result.CleanResult === false) return "rejected";
       return "quarantined";
@@ -57,7 +94,7 @@ export async function scanMediaObject(input: {
       signal: timeout,
     });
     if (!response.ok) return "quarantined";
-    const result = await response.json() as { status?: string };
+    const result = await readScannerJson(response);
     if (result.status === "clean") return "available";
     if (result.status === "infected") return "rejected";
     return "quarantined";

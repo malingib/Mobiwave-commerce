@@ -192,8 +192,11 @@ export async function processOutboundMessageBatch(batchSize = 20) {
         if (!item.attachment_storage_key || item.attachment_scan_status !== "available" || !item.attachment_mime_type) {
           throw new Error("outbound_media_not_available");
         }
-        const bytes = await readPrivateObject(item.attachment_storage_key);
         const mime = item.attachment_mime_type.toLowerCase();
+        const mediaReadLimit = mime.startsWith("video/") || mime.startsWith("audio/")
+          ? 25 * 1024 * 1024
+          : mime === "application/pdf" ? 20 * 1024 * 1024 : 10 * 1024 * 1024;
+        const bytes = await readPrivateObject(item.attachment_storage_key, mediaReadLimit);
         const mediaType = mime.startsWith("image/") ? "image"
           : mime.startsWith("video/") ? "video"
           : mime.startsWith("audio/") ? "audio" : "document";

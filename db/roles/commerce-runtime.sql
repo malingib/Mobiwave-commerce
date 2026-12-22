@@ -18,6 +18,8 @@ ALTER ROLE commerce_runtime NOLOGIN NOBYPASSRLS;
 GRANT commerce_runtime TO commerce_runtime_app;
 GRANT USAGE ON SCHEMA public TO commerce_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO commerce_runtime;
+-- Public order creation is exposed only through the scoped checkout RPC.
+REVOKE INSERT ON public.orders FROM commerce_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO commerce_runtime;
 
 -- Do not automatically grant future tables to the commerce runtime role.
