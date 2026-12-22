@@ -49,7 +49,7 @@ describe("media scanner fail-closed behavior", () => {
     assert.equal(await scanMediaObject({ ...input, scannerProvider: "cloudmersive", fetcher: unknown }), "quarantined");
   });
 
-  it("quarantines HTTP failures, invalid responses, and non-HTTPS custom scanner URLs", async () => {
+  it("quarantines oversized scanner responses without parsing unbounded JSON", async () => {\n    const oversized = async () => new Response(JSON.stringify({ status: "clean", padding: "x".repeat(20_000) }), { status: 200 });\n    assert.equal(await scanMediaObject({ ...input, fetcher: oversized }), "quarantined");\n    assert.equal(await scanMediaObject({ ...input, scannerProvider: "cloudmersive", fetcher: oversized }), "quarantined");\n  });\n\n  it("quarantines HTTP failures, invalid responses, and non-HTTPS custom scanner URLs", async () => {
     const unavailable = async () => new Response("unavailable", { status: 503 });
     const unknown = async () => new Response(JSON.stringify({ status: "unknown" }), { status: 200 });
     assert.equal(await scanMediaObject({ ...input, fetcher: unavailable }), "quarantined");
