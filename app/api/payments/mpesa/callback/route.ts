@@ -70,6 +70,13 @@ async function processSubscriptionCallback(client: PoolClient, attempt: Subscrip
     await client.query("COMMIT");
     return NextResponse.json({ ResultCode: 0, ResultDesc: "Already processed" });
   }
+  if (attempt.status === "review_required") {
+    await client.query("COMMIT");
+    return NextResponse.json({ ResultCode: 0, ResultDesc: "Subscription payment remains under reconciliation" });
+  }
+  if (attempt.status === "failed" && callback.ResultCode === 0) {
+    return markSubscriptionReview(client, attempt, callback, "success_callback_after_failure");
+  }
   if (callback.ResultCode !== 0) {
     await client.query(
       "UPDATE subscription_payment_attempts SET status='failed', callback_payload=$1::jsonb, updated_at=now() WHERE id=$2 AND status <> 'paid'",
@@ -286,6 +293,10 @@ export async function POST(request: Request) {
       await client.query("COMMIT");
       return NextResponse.json({ ResultCode: 0, ResultDesc: "Already processed" });
     }
+    if (attempt.status === "review_required") {
+      await client.query("COMMIT");
+      return NextResponse.json({ ResultCode: 0, ResultDesc: "Payment remains under reconciliation" });
+    }
 
     if (callback.ResultCode !== 0) {
       await client.query(
@@ -338,6 +349,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ ResultCode: 0, ResultDesc: "Payment requires reconciliation" });
     };
 
+    if (attempt.status === "failed") {
+      return markOrderReview("success_callback_after_failure");
+    }
     if (!validAmount || !validReceipt || !validPhone) {
       return markOrderReview(!validAmount ? "amount_or_currency_mismatch" : !validReceipt ? "invalid_receipt" : "phone_mismatch");
     }
