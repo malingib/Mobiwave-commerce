@@ -3,6 +3,8 @@ import type { NormalizedProviderEvent } from "@/lib/channels/types";
 
 type JsonObject = Record<string, unknown>;
 
+const MAX_NORMALIZED_EVENTS = 500;
+
 function isObject(value: unknown): value is JsonObject {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -50,6 +52,7 @@ export function normalizeMetaWebhook(payload: unknown): NormalizedProviderEvent[
         const recognized = groups.some(group => group.values.length > 0);
         if (!recognized) {
           const normalized = { field, value };
+          if (events.length >= MAX_NORMALIZED_EVENTS) return events;
           events.push({
             channel, providerAccountId, providerAddressId: null, providerEventId: stableEventId(normalized),
             eventType: `whatsapp.${field}`, occurredAt: null, payload: normalized,
@@ -61,7 +64,8 @@ export function normalizeMetaWebhook(payload: unknown): NormalizedProviderEvent[
             if (!isObject(item)) continue;
             const id = typeof item.id === "string" ? item.id : stableEventId({ field, item });
             const state = typeof item.status === "string" ? item.status : group.type;
-            events.push({
+            if (events.length >= MAX_NORMALIZED_EVENTS) return events;
+          events.push({
               channel, providerAccountId,
               providerAddressId: isObject(value.metadata) && typeof value.metadata.phone_number_id === "string" ? value.metadata.phone_number_id : null,
               providerEventId: `wa:${group.type}:${id}:${String(item.timestamp || "")}:${state}`,
@@ -81,7 +85,8 @@ export function normalizeMetaWebhook(payload: unknown): NormalizedProviderEvent[
         const read = isObject(itemValue.read) ? itemValue.read : null;
         const type = message ? "message" : delivery ? "delivery" : read ? "read" : "messaging_event";
         const id = message && typeof message.mid === "string" ? message.mid : stableEventId(itemValue);
-        events.push({
+        if (events.length >= MAX_NORMALIZED_EVENTS) return events;
+          events.push({
           channel, providerAccountId, providerAddressId: null, providerEventId: `ig:${type}:${id}`,
           eventType: `instagram.${type}`,
           occurredAt: timestamp(itemValue.timestamp),
@@ -92,7 +97,8 @@ export function normalizeMetaWebhook(payload: unknown): NormalizedProviderEvent[
       for (const changeValue of changes) {
         if (!isObject(changeValue)) continue;
         const normalized = { field: changeValue.field, value: changeValue.value };
-        events.push({
+        if (events.length >= MAX_NORMALIZED_EVENTS) return events;
+          events.push({
           channel, providerAccountId, providerAddressId: null, providerEventId: `ig:change:${stableEventId(normalized)}`,
           eventType: `instagram.change.${String(changeValue.field || "unknown")}`,
           occurredAt: null, payload: normalized,
